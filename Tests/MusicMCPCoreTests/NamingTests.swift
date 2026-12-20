@@ -123,7 +123,8 @@ struct NamingTests {
         #expect(track.text.hasSuffix("Previous values, before this change:\n  comment: \"\"\n  rating: 0"))
         #expect(track.objects == [TouchedObject(name: "Low Tide — Invented Band", identifier: "T1")])
 
-        let playlist = await call(ToolCatalog.updatePlaylistName, ["id": "PL1", "name": "Commute"], store: store)
+        let playlist = await call(
+            ToolCatalog.renamePlaylistName, ["id": "PL1", "expected_name": "Driving", "name": "Commute"], store: store)
         #expect(playlist.text.hasSuffix("Previous values, before this change:\n  name: \"Driving\""))
         #expect(playlist.objects.map(\.name) == ["Commute"])
 

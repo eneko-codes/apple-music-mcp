@@ -70,7 +70,7 @@ struct MusicToolsTests {
             ToolCatalog.deleteTrackName, ToolCatalog.deletePlaylistName,
             ToolCatalog.deleteLibraryTrackName, ToolCatalog.updateTrackName,
             ToolCatalog.updatePlaylistName, ToolCatalog.updateEQName, ToolCatalog.updateArtworkName,
-            ToolCatalog.refreshName,
+            ToolCatalog.refreshName, ToolCatalog.renameTrackName, ToolCatalog.renamePlaylistName,
         ]
         for tool in ToolCatalog.all() {
             let expected = reads.contains(tool.name)
@@ -120,7 +120,7 @@ struct MusicToolsTests {
         ToolCatalog.controlName: ["command": "pause"],
         ToolCatalog.updatePlayerName: ["mute": true],
         ToolCatalog.updateTrackName: ["id": "T1", "rating": 80],
-        ToolCatalog.updatePlaylistName: ["id": "PL1", "name": "Renamed"],
+        ToolCatalog.updatePlaylistName: ["id": "PL1", "description": "Renamed"],
         ToolCatalog.updateAirPlayName: ["name": "Kitchen", "selected": true],
         ToolCatalog.updateEQName: ["name": "Flat", "preamp": 1.0],
         ToolCatalog.downloadName: ["track_id": "T1"],
@@ -135,6 +135,10 @@ struct MusicToolsTests {
         ToolCatalog.refreshName: ["ids": ["T1"], "confirm": true],
         ToolCatalog.updateArtworkName: ["track_id": "T1", "path": "/Users/user/Downloads/a.png", "confirm": true],
         ToolCatalog.movePlaylistName: ["id": "PL1", "folder_id": "PL2", "expected_name": "Driving"],
+        ToolCatalog.renameTrackName: [
+            "id": "T1", "expected_name": "Low Tide — Invented Band", "name": "Other",
+        ],
+        ToolCatalog.renamePlaylistName: ["id": "PL1", "expected_name": "Driving", "name": "Other"],
     ]
 
     @Test("Every tool but music_status is refused while Music is not running, and nothing is sent")
@@ -313,11 +317,6 @@ struct MusicToolsTests {
         }
         #expect(store.lastWalk == nil)
 
-        let tool = ToolCatalog.all().first { $0.name == ToolCatalog.tracksName }
-        let properties = tool?.inputSchema.objectValue?["properties"]?.objectValue
-        for name in ["from_date", "to_date"] {
-            #expect(properties?[name]?.objectValue?["description"]?.stringValue?.contains("Not with playlist_id.") == true)
-        }
     }
 
     @Test("A row leaves out the sort name, and music_get_track shows it")
@@ -608,14 +607,14 @@ struct MusicToolsTests {
         let store = stocked()
         let (text, isError) = await call(
             ToolCatalog.updateTrackName,
-            ["id": "T1", "name": "Renamed", "rating": 80, "favorited": true, "lyrics": "la la"],
+            ["id": "T1", "rating": 80, "favorited": true, "lyrics": "la la"],
             store: store)
         #expect(!isError)
         #expect(store.trackChanges.count == 1)
-        #expect(store.trackChanges.first?.changes["name"] == .text("Renamed"))
         #expect(store.trackChanges.first?.changes["rating"] == .integer(80))
+        #expect(store.trackChanges.first?.changes["name"] == nil)
         #expect(store.trackChanges.first?.changes["artist"] == nil)
-        #expect(text.hasPrefix("Renamed — Invented Band"))
+        #expect(text.hasPrefix("Low Tide — Invented Band"))
         #expect(text.contains("la la"))
         #expect(!text.contains("did not keep"))
 
@@ -645,34 +644,89 @@ struct MusicToolsTests {
         #expect(long.isError && long.text.hasPrefix("Argument 'comment' is not valid: at most"))
     }
 
-    @Test("music_update_playlist renames a playlist a person made and refuses one Music maintains")
-    func updatePlaylistRenames() async {
+    @Test("music_rename_track changes the title only when the name matches, and music_update_track refuses a title")
+    func renameTrack() async {
+        let store = stocked()
+        let renamed = await call(
+            ToolCatalog.renameTrackName,
+            ["id": "T1", "expected_name": "low tide — invented band", "name": "High Tide"], store: store)
+        #expect(!renamed.isError)
+        #expect(store.trackChanges.count == 1)
+        #expect(store.trackChanges.first?.changes == ["name": .text("High Tide")])
+        #expect(renamed.text.hasSuffix("Previous values, before this change:\n  name: \"Low Tide\""))
+
+        let mismatch = await call(
+            ToolCatalog.renameTrackName,
+            ["id": "T2", "expected_name": "Low Tide — Invented Band", "name": "Other"], store: store)
+        #expect(mismatch.isError && mismatch.text.contains("Nothing was changed."))
+        #expect(mismatch.text.contains("'Sandy Shore — Invented Band'") && mismatch.text.contains("Nothing was changed."))
+        #expect(store.trackChanges.count == 1)
+
+        let empty = await call(
+            ToolCatalog.renameTrackName,
+            ["id": "T1", "expected_name": "High Tide — Invented Band", "name": ""], store: store)
+        #expect(empty.isError && empty.text == "Argument 'name' is not valid: it is empty")
+        #expect(store.trackChanges.count == 1)
+
+        let viaUpdate = await call(ToolCatalog.updateTrackName, ["id": "T1", "name": "Sneaky"], store: store)
+        #expect(viaUpdate.isError && viaUpdate.text.contains("does not rename"))
+        #expect(viaUpdate.text.contains(ToolCatalog.renameTrackName) && viaUpdate.text.contains("Nothing was changed."))
+        #expect(store.trackChanges.count == 1)
+    }
+
+    @Test("music_rename_playlist changes the name only when it matches, and music_update_playlist refuses a name")
+    func renamePlaylist() async {
         let store = stocked()
         store.playlistsValue.append(
             PlaylistInfo(persistentID: "PL3", name: "Library", trackCount: 3, duration: 0, specialKind: "Library"))
-        let (text, isError) = await call(
-            ToolCatalog.updatePlaylistName, ["id": "PL1", "name": "Road"], store: store)
-        #expect(!isError)
-        #expect(store.playlistChanges.first?.changes["name"] == .text("Road"))
-        #expect(text.hasPrefix("Playlist \"Road\" now holds:"))
+        let renamed = await call(
+            ToolCatalog.renamePlaylistName, ["id": "PL1", "expected_name": " driving ", "name": "Road"], store: store)
+        #expect(!renamed.isError)
+        #expect(store.playlistChanges.first?.changes == ["name": .text("Road")])
+
+        let mismatch = await call(
+            ToolCatalog.renamePlaylistName, ["id": "PL2", "expected_name": "Driving", "name": "Other"], store: store)
+        #expect(mismatch.isError && mismatch.text.contains("Nothing was changed."))
+        #expect(store.playlistChanges.count == 1)
 
         let library = await call(
-            ToolCatalog.updatePlaylistName, ["id": "PL3", "name": "Mine"], store: store)
+            ToolCatalog.renamePlaylistName, ["id": "PL3", "expected_name": "Library", "name": "Mine"], store: store)
+        #expect(library.isError && library.text.hasPrefix("'Library' cannot be changed by this call"))
+        #expect(store.playlistChanges.count == 1)
+
+        let viaUpdate = await call(ToolCatalog.updatePlaylistName, ["id": "PL1", "name": "Sneaky"], store: store)
+        #expect(viaUpdate.isError && viaUpdate.text.contains("does not rename"))
+        #expect(viaUpdate.text.contains(ToolCatalog.renamePlaylistName))
+        #expect(store.playlistChanges.count == 1)
+
+        store.keepsChanges = false
+        let unkept = await call(
+            ToolCatalog.renamePlaylistName, ["id": "PL1", "expected_name": "Road", "name": "Again"], store: store)
+        #expect(unkept.text.contains("Music did not keep name after music_rename_playlist."))
+    }
+
+    @Test("music_update_playlist refuses a playlist Music maintains")
+    func updatePlaylistRefusals() async {
+        let store = stocked()
+        store.playlistsValue.append(
+            PlaylistInfo(persistentID: "PL3", name: "Library", trackCount: 3, duration: 0, specialKind: "Library"))
+        let library = await call(
+            ToolCatalog.updatePlaylistName, ["id": "PL3", "description": "Mine"], store: store)
         #expect(library.isError && library.text.hasPrefix("'Library' cannot be changed by this call"))
         store.playlistsValue.append(
             PlaylistInfo(persistentID: "PL4", name: "Mix", trackCount: 3, duration: 0, isGenius: true))
         let genius = await call(
-            ToolCatalog.updatePlaylistName, ["id": "PL4", "name": "Mine"], store: store)
+            ToolCatalog.updatePlaylistName, ["id": "PL4", "description": "Mine"], store: store)
         #expect(genius.isError && genius.text.hasPrefix("'Mix' cannot be changed by this call"))
         let smart = await call(
-            ToolCatalog.updatePlaylistName, ["id": "PL2", "name": "Rules"], store: store)
+            ToolCatalog.updatePlaylistName, ["id": "PL2", "description": "Rules"], store: store)
         #expect(!smart.isError)
-        #expect(store.playlistChanges.count == 2)
+        #expect(store.playlistChanges.count == 1)
 
         store.keepsChanges = false
         let unkept = await call(
-            ToolCatalog.updatePlaylistName, ["id": "PL1", "name": "Again"], store: store)
-        #expect(unkept.text.contains("Music did not keep name after music_update_playlist."))
+            ToolCatalog.updatePlaylistName, ["id": "PL1", "description": "Again"], store: store)
+        #expect(unkept.text.contains("Music did not keep description after music_update_playlist."))
     }
 
     @Test("music_list_airplay_devices and music_list_eq_presets list and page what Music holds")
@@ -1009,8 +1063,9 @@ struct MusicToolsTests {
         #expect(!isError)
         #expect(store.playlistChanges.first?.changes["description"] == .text("Road songs"))
         #expect(text.contains("description") && text.contains("Road songs"))
-        let empty = await call(ToolCatalog.updatePlaylistName, ["id": "PL1", "name": ""], store: store)
-        #expect(empty.isError && empty.text.contains("between 1 and"))
+        let empty = await call(
+            ToolCatalog.renamePlaylistName, ["id": "PL1", "expected_name": "Driving", "name": ""], store: store)
+        #expect(empty.isError && empty.text == "Argument 'name' is not valid: it is empty")
     }
 
     @Test("music_list_sources lists what Music reports")
@@ -1208,7 +1263,7 @@ struct MusicToolsTests {
         }
         let update = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.updateTrackName })
         let arguments = Set(ToolCatalog.argumentNames(of: update))
-        #expect(arguments == Set(PropertyTable.track.map(\.argument)).union(["id"]))
+        #expect(arguments == Set(PropertyTable.track.map(\.argument)).subtracting(["name"]).union(["id"]))
     }
 
     @Test("An empty identifier, date, path or choice is refused, never read as not given")

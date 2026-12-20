@@ -27,9 +27,11 @@ Names follow Music's own scripting dictionary. Each tool is one switch in Claude
 | `music_update_player` | Changes the position, the sound volume, mute, shuffle and its mode, repeat and the equaliser switch at once, audibly to whoever is at the machine. |
 | `music_play` | Starts playback at once: the current track, or a track or playlist by id, optionally once. |
 | `music_control` | Sends one transport command at once: pause, playpause, stop, resume, next_track, previous_track, back_track, fast_forward or rewind. |
-| `music_update_track` | Changes any writable property of one library track: tags, sort names, ratings, counts, flags, dates, media kind and more. The receipt gives each previous value. |
+| `music_update_track` | Changes any writable property of one library track except its title: tags, sort names, ratings, counts, flags, dates, media kind and more. The receipt gives each previous value. A title is refused with the name of `music_rename_track`. |
+| `music_rename_track` | Changes the title of one library track. Needs the track's expected name; the receipt gives the previous title. |
 | `music_create_playlist` | Creates a new, empty playlist, or folder playlist, in Music. A name already in use is not refused. |
-| `music_update_playlist` | Changes the name, description, favourite, disliked and shared properties of a playlist a person made. The receipt gives each previous value. |
+| `music_update_playlist` | Changes the description, favourite, disliked and shared properties of a playlist a person made. The receipt gives each previous value. A name is refused with the name of `music_rename_playlist`. |
+| `music_rename_playlist` | Changes the name of a playlist a person made. Needs the playlist's expected name; the receipt gives the previous name. |
 | `music_move_playlist` | Moves a playlist a person made into a folder playlist, and says which folder. Needs the playlist's expected name. |
 | `music_add_to_playlist` | Appends up to 100 tracks to an existing playlist and names each. It only ever adds: nothing already in the playlist is removed, replaced or reordered, and a track already there gains a second entry. |
 | `music_add_files` | Asks Music to import up to 100 audio files, which must lie in ~/Downloads or ~/Music, into the library and optionally a playlist, and names each new track. |

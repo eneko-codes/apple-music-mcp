@@ -4,7 +4,7 @@
   "display_name": "Apple Music",
   "version": "1.0.0",
   "description": "Read and manage your music library, playlists, artwork, player, AirPlay outputs and equaliser through the Music app",
-  "long_description": "A local MCP server written in Swift that gives Claude access to the Music app on this Mac, with Music's own scripting names.\n\nMusic has no framework a separate process can use, so this server drives Music.app itself through Apple events. Music must be running, and the grant appears under System Settings → Privacy & Security → Automation. This server never launches Music.\n\nReading: Music's own search, track and playlist listings with play counts, last played, skip counts, ratings and date added as raw rows (this server computes nothing and ranks nothing), full track records with every property and the lyrics, sources, the player state, AirPlay devices, equaliser presets, artwork, and a playlist export as text.\n\nWriting, one switch for each kind of effect: music_update_player, music_play and music_control change playback and are audible at once; music_update_airplay_device and music_update_eq_preset change where and how it sounds; music_update_track, music_update_playlist, music_create_playlist, music_move_playlist and music_add_to_playlist change library data, and the receipt of an edit gives each previous value; music_add_files, music_convert_tracks, music_refresh_tracks and music_download change the library from files; music_update_artwork sets artwork from an image file; music_save_artwork and music_save_playlist_export write a new file directly in ~/Downloads and never overwrite one; music_reveal and music_select change what Music shows. music_delete_playlist_track removes one entry from one playlist and never touches the library, music_delete_library_track removes a track from the library and so from every playlist, and music_delete_playlist deletes a playlist (an empty one, if it is a folder); all three need confirm=true and the expected name of what they delete, as does music_move_playlist for the playlist it moves.\n\nEvery track is named by its title and artist and every playlist by its name beside each id, in results and receipts.\n\nFiles: music_add_files and music_update_artwork read only from ~/Downloads and ~/Music, which this extension may read and nothing else; files this server writes go straight into ~/Downloads. Every call is written to ~/Library/Logs/codes.eneko.mcp/ with the names of what it touched and never the text of a search, a result or an argument.\n\nEvery result is bounded and says what it left out. Listings come one page at a time; when a result does not hold everything, its first lines say so and give the exact arguments that return the rest (limit and offset, or character_offset and max_characters for long texts). A number outside its range is moved to the nearest allowed value, and the result says which one was used.\n\nA property Music refuses to read is named in the result with its error number and never shown as empty, and after music_play and music_control the player state is read once Music has settled, or the result says it had not.\n\nEvery call is bounded in time: a listing of tracks or playlists stops reading after 40 seconds and the result says that it is partial, and a call not answered after 55 seconds is abandoned with an error that says so.\n\nNot available: a play queue, the current encoder and visuals, windows, fixed indexing, full screen, the location of a file track, subscription and radio playlists, quitting, printing and opening a URL.\n\nNot affiliated with or endorsed by Apple Inc.",
+  "long_description": "A local MCP server written in Swift that gives Claude access to the Music app on this Mac, with Music's own scripting names.\n\nMusic has no framework a separate process can use, so this server drives Music.app itself through Apple events. Music must be running, and the grant appears under System Settings → Privacy & Security → Automation. This server never launches Music.\n\nReading: Music's own search, track and playlist listings with play counts, last played, skip counts, ratings and date added as raw rows (this server computes nothing and ranks nothing), full track records with every property and the lyrics, sources, the player state, AirPlay devices, equaliser presets, artwork, and a playlist export as text.\n\nWriting, one switch for each kind of effect: music_update_player, music_play and music_control change playback and are audible at once; music_update_airplay_device and music_update_eq_preset change where and how it sounds; music_update_track, music_update_playlist, music_rename_track, music_rename_playlist, music_create_playlist, music_move_playlist and music_add_to_playlist change library data, and the receipt of an edit gives each previous value; music_add_files, music_convert_tracks, music_refresh_tracks and music_download change the library from files; music_update_artwork sets artwork from an image file; music_save_artwork and music_save_playlist_export write a new file directly in ~/Downloads and never overwrite one; music_reveal and music_select change what Music shows. music_delete_playlist_track removes one entry from one playlist and never touches the library, music_delete_library_track removes a track from the library and so from every playlist, and music_delete_playlist deletes a playlist (an empty one, if it is a folder); all three need confirm=true and the expected name of what they delete, as does music_move_playlist for the playlist it moves.\n\nEvery track is named by its title and artist and every playlist by its name beside each id, in results and receipts.\n\nFiles: music_add_files and music_update_artwork read only from ~/Downloads and ~/Music, which this extension may read and nothing else; files this server writes go straight into ~/Downloads. Every call is written to ~/Library/Logs/codes.eneko.mcp/ with the names of what it touched and never the text of a search, a result or an argument.\n\nEvery result is bounded and says what it left out. Listings come one page at a time; when a result does not hold everything, its first lines say so and give the exact arguments that return the rest (limit and offset, or character_offset and max_characters for long texts). A number outside its range is moved to the nearest allowed value, and the result says which one was used.\n\nA property Music refuses to read is named in the result with its error number and never shown as empty, and after music_play and music_control the player state is read once Music has settled, or the result says it had not.\n\nEvery call is bounded in time: a listing of tracks or playlists stops reading after 40 seconds and the result says that it is partial, and a call not answered after 55 seconds is abandoned with an error that says so.\n\nNot available: a play queue, the current encoder and visuals, windows, fixed indexing, full screen, the location of a file track, subscription and radio playlists, quitting, printing and opening a URL.\n\nNot affiliated with or endorsed by Apple Inc.",
   "author": {
     "name": "eneko-codes",
     "url": "https://github.com/eneko-codes"
@@ -35,139 +35,147 @@
   "tools": [
     {
       "name": "music_status",
-      "description": "Reports whether Music is running and whether this server may drive it, says exactly what to enable and where if it may not, and shows the page sizes, the time limit and the folders files are read from."
+      "description": "Checks whether Music is installed, running and reachable by this server."
     },
     {
       "name": "music_get_player",
-      "description": "Reads the player: state, position, volume, mute, shuffle and its mode, repeat, equaliser and AirPlay switches, the current track, its playlist and any stream title and URL, cut to 300 characters unless text_width asks for more."
+      "description": "Reads the state of Music's player and its current track."
     },
     {
       "name": "music_search",
-      "description": "Searches the library, or one playlist, with Music's own search, optionally in one text area, one page of tracks at a time; limit and offset reach the rest."
+      "description": "Searches the library, or one playlist, for tracks matching text."
     },
     {
       "name": "music_list_tracks",
-      "description": "Returns library rows one page at a time, with the fields Music stores about a track: play count and last played, skip count, rating, favourite flag, date added and more. limit and offset reach every row, however large the library; from_date and to_date bound the date added."
+      "description": "Lists tracks of the library or one playlist, filtered by genre, year, date added, play count, rating or favourite."
     },
     {
       "name": "music_list_playlists",
-      "description": "Lists the playlists one page at a time, each with its id, track count, total time, and whether music_add_to_playlist can append to it; limit and offset reach the rest."
+      "description": "Lists the playlists, folder playlists included."
     },
     {
       "name": "music_get_playlist",
-      "description": "Returns a playlist's details, its description cut to 300 characters unless text_width asks for more, and one page of its tracks as raw rows, the same shape music_list_tracks returns; limit and offset reach every track."
+      "description": "Reads one playlist and its tracks."
     },
     {
       "name": "music_get_track",
-      "description": "Given one id, returns everything Music stores about that track, every property and the lyrics included, one window at a time when it is long. Given several (up to 20), returns each record with its lyrics shortened to 500 characters."
+      "description": "Reads the full records of one or several tracks."
     },
     {
       "name": "music_list_sources",
-      "description": "Lists Music's sources: the library, discs, shared libraries, with capacity and free space where they have a fixed size."
+      "description": "Lists Music's sources: the library, discs and shared libraries."
     },
     {
       "name": "music_list_airplay_devices",
-      "description": "Lists the AirPlay devices Music knows, with their kind, selection, availability, capabilities, password protection and volume."
+      "description": "Lists the AirPlay devices Music knows."
     },
     {
       "name": "music_list_eq_presets",
-      "description": "Lists the equaliser presets with their preamp and ten band levels."
+      "description": "Lists Music's equaliser presets and their levels."
     },
     {
       "name": "music_list_artwork",
-      "description": "Lists the artwork of one track or one playlist, 25 pieces to a page, with each piece's index, kind, size and description; limit and offset reach the rest."
+      "description": "Lists the artwork of one track or playlist."
     },
     {
       "name": "music_export_playlist",
-      "description": "Asks Music to export one playlist and returns the text in a window; nothing is written to disk."
+      "description": "Reads one playlist as exported text in a chosen format."
     },
     {
       "name": "music_update_player",
-      "description": "Changes the position, the sound volume, mute, shuffle and its mode, repeat and the equaliser switch at once, audibly to whoever is at the machine."
+      "description": "Sets Music's player: position, volume, mute, shuffle, repeat and the equaliser switch."
     },
     {
       "name": "music_play",
-      "description": "Starts playback at once: the current track, or a track or playlist by id, optionally once."
+      "description": "Starts playback of the current track, a track or a playlist."
     },
     {
       "name": "music_control",
-      "description": "Sends one transport command at once: pause, playpause, stop, resume, next_track, previous_track, back_track, fast_forward or rewind."
+      "description": "Sends a transport command (pause, resume, stop, next, previous, rewind, fast forward) to Music."
     },
     {
       "name": "music_update_track",
-      "description": "Changes any writable property of one library track: tags, sort names, ratings, counts, flags, dates, media kind and more. The receipt gives each previous value, and an edit that could not be given back is refused."
+      "description": "Edits the properties of one library track, other than its title."
     },
     {
       "name": "music_create_playlist",
-      "description": "Creates a new, empty playlist, or folder playlist, in Music. A name already in use is not refused."
+      "description": "Creates an empty playlist or folder playlist."
     },
     {
       "name": "music_update_playlist",
-      "description": "Changes the name, description, favourite, disliked and shared properties of a playlist a person made. The receipt gives each previous value."
+      "description": "Edits the description and flags of one playlist, other than its name."
+    },
+    {
+      "name": "music_rename_track",
+      "description": "Renames one library track by changing its title."
+    },
+    {
+      "name": "music_rename_playlist",
+      "description": "Renames one playlist."
     },
     {
       "name": "music_move_playlist",
-      "description": "Moves a playlist a person made into a folder playlist, and says which folder. Needs the playlist's expected name."
+      "description": "Moves one playlist into a folder playlist."
     },
     {
       "name": "music_add_to_playlist",
-      "description": "Appends up to 100 tracks to an existing playlist and names each. It only ever adds: nothing already in the playlist is removed, replaced or reordered, and a track already there gains a second entry."
+      "description": "Appends tracks to one playlist."
     },
     {
       "name": "music_add_files",
-      "description": "Asks Music to import up to 100 audio files, which must lie in ~/Downloads or ~/Music, into the library and optionally a playlist, and names each new track."
+      "description": "Imports audio files into the library, and into a playlist when one is given."
     },
     {
       "name": "music_convert_tracks",
-      "description": "Asks Music to convert up to 20 library tracks with its current encoder, adding new tracks and files, and names each new track."
+      "description": "Converts library tracks with Music's current encoder into new tracks."
     },
     {
       "name": "music_refresh_tracks",
-      "description": "Asks Music to re-read the tags of up to 20 file tracks from their files, replacing what the library held. Needs confirm=true."
+      "description": "Re-reads the tags of file tracks from their files, replacing the library's values."
     },
     {
       "name": "music_update_airplay_device",
-      "description": "Selects or deselects one AirPlay device for output and sets its own volume, audibly."
+      "description": "Selects or deselects an AirPlay device and sets its volume."
     },
     {
       "name": "music_update_eq_preset",
-      "description": "Changes the preamp and band levels of one modifiable equaliser preset. The receipt gives each previous level."
+      "description": "Edits the preamp and band levels of one equaliser preset."
     },
     {
       "name": "music_download",
-      "description": "Asks Music to download a cloud track, or the cloud tracks of a playlist, to this Mac."
+      "description": "Downloads a cloud track, or the cloud tracks of a playlist, to this Mac."
     },
     {
       "name": "music_update_artwork",
-      "description": "Sets an image file from ~/Downloads or ~/Music as the artwork of a track or playlist, replacing a piece or adding one, and reads the piece back to check Music kept it. Needs confirm=true."
+      "description": "Sets an image file as the artwork of a track or playlist, replacing a piece or adding one."
     },
     {
       "name": "music_save_artwork",
-      "description": "Writes one piece of artwork as a new file directly in ~/Downloads, never overwriting."
+      "description": "Saves one piece of artwork of a track or playlist as a file in Downloads."
     },
     {
       "name": "music_save_playlist_export",
-      "description": "Writes the export of a playlist as a new file directly in ~/Downloads, never overwriting."
+      "description": "Saves one playlist's export as a text file in Downloads."
     },
     {
       "name": "music_reveal",
-      "description": "Shows a track or a playlist in Music's window, which changes what is on screen."
+      "description": "Shows a track or playlist in Music's window."
     },
     {
       "name": "music_select",
-      "description": "Selects a track or a playlist in Music's front window, which changes what is on screen."
+      "description": "Selects a track or playlist in Music's front window."
     },
     {
       "name": "music_delete_playlist_track",
-      "description": "Removes one entry of a track from one playlist a person made, and nothing else: the track is never removed from the library. Permanent; needs the expected names of the track and the playlist, and confirm=true."
+      "description": "Removes one entry of a track from one playlist, leaving the track in the library."
     },
     {
       "name": "music_delete_library_track",
-      "description": "Removes a track from the library itself, and so from every playlist it is in. Permanent; needs the track's expected name and confirm=true."
+      "description": "Deletes one track from the library and from every playlist."
     },
     {
       "name": "music_delete_playlist",
-      "description": "Deletes a playlist a person made; its tracks stay in the library. A folder playlist that holds playlists is refused. Permanent; needs the playlist's expected name and confirm=true."
+      "description": "Deletes one playlist, leaving its tracks in the library."
     }
   ],
   "compatibility": {

@@ -44,7 +44,7 @@ A track is named `title — artist` (`Format.trackName`), a playlist by its name
 
 ## Architecture
 
-Sizes are constants in `ToolCatalog`, and the schemas, descriptions, instructions and `music_status` quote them by interpolation. `BoundsTests` holds every bound, notice and length.
+Sizes are constants in `ToolCatalog`, and the schemas and `music_status` quote them by interpolation. `BoundsTests` holds every bound, notice and length.
 
 Listings page at the source: the store asks Music once for the count (or, with a filter, for the `id` of every match of a `whose` clause that Music evaluates), passes over `skip` candidates without reading them and reads the rest in chunks of `EventMusicStore.readChunk`. Only the library gives a range specifier (`tracks 26 thru 50`); for another playlist the chunk is a `whose` of its ids. `WalkPage.stop` decides whether more rows exist, never a count.
 

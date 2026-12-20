@@ -36,12 +36,14 @@ public enum ToolCatalog {
     public static let revealName = "music_reveal"
     public static let selectName = "music_select"
     public static let deleteLibraryTrackName = "music_delete_library_track"
+    public static let renameTrackName = "music_rename_track"
+    public static let renamePlaylistName = "music_rename_playlist"
 
     public static func all() -> [Tool] {
         [
             status, playerGet, search, tracks, playlists, playlistGet, trackGet, sources, airPlayList,
             eqList, artworkList, exportPlaylist, updatePlayer, play, control, updateTrack,
-            createPlaylist, updatePlaylist, movePlaylist, addToPlaylist, addFiles, convertTracks,
+            createPlaylist, updatePlaylist, renameTrack, renamePlaylist, movePlaylist, addToPlaylist, addFiles, convertTracks,
             refreshTracks, updateAirPlay, updateEQ, download, updateArtwork, saveArtwork,
             saveExport, reveal, select, deleteTrack, deleteLibraryTrack, deletePlaylist,
         ]
@@ -141,25 +143,10 @@ public enum ToolCatalog {
     }
 
     private static func limit(_ things: String, range: ClosedRange<Int>, default def: Int) -> Value {
-        integer("Maximum number of \(things) in one page.", range: range, default: def)
+        integer("Number of \(things) to list.", range: range, default: def)
     }
 
-    private static let offset = integer(
-        """
-        Number of rows to skip. A result that does not hold every row says, in its first \
-        lines, the offset to pass for the next page.
-        """, range: offsetRange, default: 0)
-
-    private static let dateHelp = """
-        Accepts 2026-08-12 (whole day), 2026-08-12T09:00 (local time), or \
-        2026-08-12T09:00:00+02:00 (explicit offset).
-        """
-
-    private static let ratingHelp = """
-        Music's own \(ratingRange.lowerBound)–\(ratingRange.upperBound) scale in steps of \
-        \(ratingRange.upperBound / 5): one star is \(ratingRange.upperBound / 5), five stars \
-        is \(ratingRange.upperBound). Unrated is \(ratingRange.lowerBound).
-        """
+    private static let offset = integer("Rows to skip.", range: offsetRange, default: 0)
 
     private static func hints(
         readOnly: Bool = false, destructive: Bool = false, idempotent: Bool, openWorld: Bool = false
@@ -189,9 +176,7 @@ public enum ToolCatalog {
     private static func schema(for property: WritableProperty) -> Value {
         switch property.kind {
         case .text:
-            var schema = string(property.summary, longest: longestText).objectValue ?? [:]
-            if !property.examples.isEmpty { schema["examples"] = .array(property.examples.map { .string($0) }) }
-            return .object(schema)
+            return string(property.summary, longest: longestText)
         case .integer(let range): return integer(property.summary, range: range)
         case .real(let range):
             return .object([
@@ -199,7 +184,7 @@ public enum ToolCatalog {
                 "maximum": .double(range.upperBound), "description": .string(property.summary),
             ])
         case .boolean: return boolean(property.summary)
-        case .date: return string(property.summary + " " + dateHelp)
+        case .date: return string(property.summary)
         case .choice(let names):
             return .object([
                 "type": .string("string"), "enum": .array(names.map { .string($0) }),
@@ -220,60 +205,44 @@ public enum ToolCatalog {
     }
 
     private static let itemArguments: [String: Value] = [
-        "track_id": string("Track id returned by music_search or music_list_tracks."),
-        "playlist_id": string("Playlist id returned by music_list_playlists."),
+        "track_id": string("Track to act on."),
+        "playlist_id": string("Playlist to act on."),
     ]
 
-    private static let playerFields = """
-        the state (playing, paused, stopped, fast forwarding or rewinding) with the current track's name (title — artist), then position and length (m:ss), volume (\(volumeRange.lowerBound)–\(volumeRange.upperBound)), mute, shuffle with its mode, repeat, equaliser and AirPlay switches, the current playlist's name, the stream title and URL, Music's version, a line saying Music offers no play queue, and the current track as a row (id, genre, length, played and last played, skipped and last skipped, rating, flags, album, year and more)
-        """
+    private static let confirm: Value = .object([
+        "type": .string("boolean"),
+        "description": .string("true acknowledges that the change is permanent."),
+    ])
 
-    private static let trackRowFields = """
-        each as a numbered line with the track's name (title — artist) followed by labelled fields: id, genre, length (m:ss), played (count) and last_played, skipped (count) and last_skipped, rating (\(ratingRange.lowerBound)–\(ratingRange.upperBound)), favourite and disliked flags, album, year, added (date added), album_artist, track and disc numbers, composer, bpm, compilation flag, kind, size in MB, cloud status, and comment cut to \(commentClipWidth) characters. Dates are YYYY-MM-DD in this Mac's time zone
-        """
+    private static let confirmReplacement: Value = .object([
+        "type": .string("boolean"),
+        "description": .string("true acknowledges that what is replaced is not kept."),
+    ])
 
-    private static func confirm(_ what: String) -> Value {
-        .object([
-            "type": .string("boolean"),
-            "description": .string(
-                "Must be true. Permanently removes \(what); nothing here can bring it back."),
-        ])
+    private static func expectedName(_ kind: String) -> Value {
+        string("Present name of the \(kind), as a listing shows it.")
     }
 
-    private static func confirmReplacement(_ what: String) -> Value {
-        .object([
-            "type": .string("boolean"),
-            "description": .string("Must be true. This call \(what); what is replaced is not kept."),
-        ])
-    }
+    private static let renameHints = Tool.Annotations(
+        readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)
 
-    private static func expectedName(_ kind: String, example: String, tool: String) -> Value {
-        string(
-            "The name the caller believes the \(kind) has, as \(tool) shows it, for example '\(example)'. The call reads the present name first and changes nothing when it differs; letter case and surrounding spaces are ignored.")
-    }
+    private static let editableTrackProperties = PropertyTable.track.filter { $0.argument != "name" }
+    private static let editablePlaylistProperties = PropertyTable.playlist.filter { $0.argument != "name" }
 
     static let status = Tool(
         name: statusName,
         title: "Music availability and settings",
-        description: """
-            Checks whether Music is installed and running and whether this server may send it Apple events. It sends no Apple event, asks macOS for no permission and never launches Music.
-
-            Returns the state of Music (RUNNING with automation permitted, NOT INSTALLED, NOT RUNNING, DENIED or not requested yet), then labelled lines: the binary's path, the target application's bundle identifier, the process id, the page sizes and the time limit of a call in force, the folders files are read from and where files are saved, and, when something is missing, exactly what to enable and where.
-            """,
+        description: "Checks whether Music is installed, running and reachable by this server.",
         inputSchema: object(properties: [:]),
         annotations: readOnly, effect: .read, on: "application")
 
     static let playerGet = Tool(
         name: playerGetName,
         title: "Player state",
-        description: """
-            Reads Music's player: nothing changes.
-
-            Returns \(playerFields), cut to \(longTextClipWidth) characters by default; when nothing is loaded, it says so and gives the player state.
-            """,
+        description: "Reads the state of Music's player and its current track.",
         inputSchema: object(properties: [
             "text_width": integer(
-                "The most characters of the stream title and of the stream URL to show.",
+                "Characters of the stream title and of the stream URL to show.",
                 range: textWidthRange, default: longTextClipWidth)
         ]),
         annotations: readOnly, effect: .read, on: "player")
@@ -281,19 +250,13 @@ public enum ToolCatalog {
     static let search = Tool(
         name: searchName,
         title: "Search tracks",
-        description: """
-            Searches the tracks of the library, or of one playlist, with Music's own search, the same as typing the text into Music's search field. Nothing changes.
-
-            Returns \(defaultTrackLimit) tracks to a page, in the order Music found them, \(trackRowFields).
-            """,
+        description: "Searches the library, or one playlist, for tracks matching text.",
         inputSchema: object(
             properties: [
-                "query": string("Text to search for, as typed into Music's search field."),
-                "playlist_id": string(
-                    "Search only this playlist, by the id music_list_playlists returned. "
-                        + "Omit to search the whole library."),
+                "query": string("Text to search for."),
+                "playlist_id": string("Playlist to search; omitted, the whole library."),
                 "only": choice(
-                    "The text fields to search; all text fields when omitted.",
+                    "Text fields to search; omitted, all.",
                     PropertyTable.searchAreas),
                 "limit": limit("tracks", range: trackLimitRange, default: defaultTrackLimit),
                 "offset": offset,
@@ -304,33 +267,18 @@ public enum ToolCatalog {
     static let tracks = Tool(
         name: tracksName,
         title: "List raw track rows",
-        description: """
-            Lists the tracks of the library, or of one playlist, as raw rows with no analysis. Every filter mirrors a field Music stores, and they combine with AND; Music applies them before anything is read. There is no sort argument. Nothing changes.
-
-            Returns \(defaultTrackLimit) rows to a page, in library order or playlist order, \(trackRowFields).
-            """,
+        description: "Lists tracks of the library or one playlist, filtered by genre, year, date added, play count, rating or favourite.",
         inputSchema: object(properties: [
-            "genre": string("Exact genre, as Music spells it. Case-insensitive."),
-            "year_from": integer("Earliest release year, inclusive.", range: yearRange),
-            "year_to": integer("Latest release year, inclusive.", range: yearRange),
-            "from_date": string(
-                "Only tracks added to the library on or after this date. Not with playlist_id. "
-                    + dateHelp),
-            "to_date": string(
-                "Only tracks added to the library on or before this date; a day alone covers "
-                    + "the whole of that day. Not with playlist_id. \(dateHelp)"),
-            "played_count_from": integer("Played at least this many times.", range: playedCountRange),
-            "played_count_to": integer(
-                "Played at most this many times. 0 finds what was never played.",
-                range: playedCountRange),
-            "rating_from": integer("Rated at least this. \(ratingHelp)", range: ratingRange),
-            "favorited": boolean(
-                "true for favourites only, false for everything not favourited. Omit "
-                    + "to ignore the flag."),
-            "playlist_id": string(
-                "Restrict to one playlist, by the id music_list_playlists returned. Omit to "
-                    + "list the whole library. Not with from_date or to_date: inside a playlist "
-                    + "Music's date added is the date added to that playlist."),
+            "genre": string("Genre to match."),
+            "year_from": integer("Earliest release year.", range: yearRange),
+            "year_to": integer("Latest release year.", range: yearRange),
+            "from_date": string("Earliest date a track was added to the library."),
+            "to_date": string("Latest date a track was added to the library; a day alone covers the whole day."),
+            "played_count_from": integer("Fewest plays.", range: playedCountRange),
+            "played_count_to": integer("Most plays; 0 finds unplayed tracks.", range: playedCountRange),
+            "rating_from": integer("Lowest rating; one star is 20.", range: ratingRange),
+            "favorited": boolean("true for favourites only, false for the rest; omitted, either."),
+            "playlist_id": string("Playlist to list; omitted, the whole library."),
             "limit": limit("tracks", range: trackLimitRange, default: defaultTrackLimit),
             "offset": offset,
         ]),
@@ -339,11 +287,7 @@ public enum ToolCatalog {
     static let playlists = Tool(
         name: playlistsName,
         title: "List playlists",
-        description: """
-            Lists the playlists, folder playlists included. Nothing changes.
-
-            Returns \(defaultPlaylistLimit) playlists to a page, in Music's own order, each as its name, then its track count, total time (m:ss), what it is (smart, Genius, folder, library or accepts tracks) and its id. Smart, Genius, folder and library playlists are maintained by Music itself and take no added tracks.
-            """,
+        description: "Lists the playlists, folder playlists included.",
         inputSchema: object(properties: [
             "limit": limit("playlists", range: playlistLimitRange, default: defaultPlaylistLimit),
             "offset": offset,
@@ -353,16 +297,12 @@ public enum ToolCatalog {
     static let playlistGet = Tool(
         name: playlistGetName,
         title: "Read one playlist",
-        description: """
-            Reads one playlist and a page of its tracks. Nothing changes.
-
-            Returns the playlist's name, then labelled lines: id, track count, total time, kind, description (cut to \(longTextClipWidth) characters by default), parent folder's name, flags (favourite, disliked, shared, hidden), size, any property Music refused to read, and whether music_add_to_playlist accepts it; then \(defaultTrackLimit) of its tracks to a page, in playlist order, \(trackRowFields).
-            """,
+        description: "Reads one playlist and its tracks.",
         inputSchema: object(
             properties: [
-                "id": string("Playlist id returned by music_list_playlists."),
+                "id": string("Playlist to read."),
                 "text_width": integer(
-                    "The most characters of the description to show.",
+                    "Characters of the description to show.",
                     range: textWidthRange, default: longTextClipWidth),
                 "limit": limit("tracks", range: trackLimitRange, default: defaultTrackLimit),
                 "offset": offset,
@@ -373,21 +313,15 @@ public enum ToolCatalog {
     static let trackGet = Tool(
         name: trackGetName,
         title: "Full track record",
-        description: """
-            Reads one track, or several, by their ids. Nothing changes.
-
-            Returns for each track its name (title — artist), then labelled lines: id, artist, album artist, album, composer, genre, year, length, bpm, track and disc numbers, played count and last played, skipped count and last skipped, rating (0–100), favourite, disliked and compilation flags, date added, kind, size, cloud status, sort name, comment, every other property Music stores that has a value, any property Music refused to read, and the lyrics. For one id the record comes in a window of \(defaultMaxCharacters) characters; for several the lyrics are cut to \(lyricsClipWidth) characters and the comment to \(commentClipWidth). An id the library no longer holds is named.
-            """,
+        description: "Reads the full records of one or several tracks.",
         inputSchema: object(
             properties: [
-                "ids": stringArray(
-                    "Track ids returned by music_search or music_list_tracks. One returns the whole record; several return shortened lyrics.",
-                    count: trackIDsRange),
+                "ids": stringArray("Tracks to read.", count: trackIDsRange),
                 "character_offset": integer(
-                    "With one id: number of characters of the record to skip.",
+                    "Characters of the record to skip.",
                     range: offsetRange, default: 0),
                 "max_characters": integer(
-                    "With one id: the most characters of the record to return.",
+                    "Characters of the record to return.",
                     range: maxCharactersRange, default: defaultMaxCharacters),
             ],
             required: ["ids"]),
@@ -396,11 +330,7 @@ public enum ToolCatalog {
     static let airPlayList = Tool(
         name: airPlayListName,
         title: "List AirPlay devices",
-        description: """
-            Lists the AirPlay devices Music knows. Nothing changes.
-
-            Returns \(defaultDeviceLimit) devices to a page, in Music's own order, each as its name, then its kind, whether it is selected, active (being played to) and available, whether it supports audio and video, whether it is password protected, its sound volume (\(volumeRange.lowerBound)–\(volumeRange.upperBound)) and its network address.
-            """,
+        description: "Lists the AirPlay devices Music knows.",
         inputSchema: object(properties: [
             "limit": limit("devices", range: deviceLimitRange, default: defaultDeviceLimit),
             "offset": offset,
@@ -410,11 +340,7 @@ public enum ToolCatalog {
     static let eqList = Tool(
         name: eqListName,
         title: "List equaliser presets",
-        description: """
-            Lists Music's equaliser presets. Nothing changes.
-
-            Returns \(defaultPresetLimit) presets to a page, in Music's own order, each as its name, then whether it is modifiable or built in, its preamp and its ten band levels in dB (32 Hz to 16 kHz), each \(equalizerLevelRange.lowerBound) to \(equalizerLevelRange.upperBound).
-            """,
+        description: "Lists Music's equaliser presets and their levels.",
         inputSchema: object(properties: [
             "limit": limit("presets", range: presetLimitRange, default: defaultPresetLimit),
             "offset": offset,
@@ -424,11 +350,7 @@ public enum ToolCatalog {
     static let sources = Tool(
         name: sourcesName,
         title: "List sources",
-        description: """
-            Lists Music's sources: the library, discs, shared libraries and other places tracks live. Nothing changes.
-
-            Returns \(defaultSourceLimit) sources to a page, in Music's own order, each as its name, then its kind, its capacity and free space in MB when it has a fixed size, and its id.
-            """,
+        description: "Lists Music's sources: the library, discs and shared libraries.",
         inputSchema: object(properties: [
             "limit": limit("sources", range: sourceLimitRange, default: defaultSourceLimit),
             "offset": offset,
@@ -438,11 +360,7 @@ public enum ToolCatalog {
     static let artworkList = Tool(
         name: artworkListName,
         title: "List artwork",
-        description: """
-            Lists the artwork of one track or one playlist. Nothing changes.
-
-            Returns the name of the track or playlist, then \(defaultArtworkLimit) pieces to a page, in Music's order, each as its index (counted from 1), kind code, size in bytes, whether Music downloaded it and its description.
-            """,
+        description: "Lists the artwork of one track or playlist.",
         inputSchema: object(
             properties: itemArguments.merging([
                 "limit": limit("pieces of artwork", range: artworkLimitRange, default: defaultArtworkLimit),
@@ -453,21 +371,17 @@ public enum ToolCatalog {
     static let exportPlaylist = Tool(
         name: exportName,
         title: "Export a playlist as text",
-        description: """
-            Asks Music to export one playlist and returns the exported text, as the file Music would write. Nothing is written to disk and nothing in Music changes.
-
-            Returns the playlist's name and the text in a window of \(defaultMaxCharacters) characters.
-            """,
+        description: "Reads one playlist as exported text in a chosen format.",
         inputSchema: object(
             properties: [
-                "id": string("Playlist id returned by music_list_playlists."),
+                "id": string("Playlist to export."),
                 "format": choice(
-                    "The export format; Music's own default when omitted.",
+                    "Export format; omitted, the one Music picks.",
                     PropertyTable.exportFormats),
                 "character_offset": integer(
-                    "Number of characters of the export to skip.", range: offsetRange, default: 0),
+                    "Characters of the export to skip.", range: offsetRange, default: 0),
                 "max_characters": integer(
-                    "The most characters of the export to return.",
+                    "Characters of the export to return.",
                     range: maxCharactersRange, default: defaultMaxCharacters),
             ],
             required: ["id"]),
@@ -476,46 +390,31 @@ public enum ToolCatalog {
     static let updatePlayer = Tool(
         name: updatePlayerName,
         title: "Change player settings",
-        description: """
-            Sets the player settings given, at once and audibly to whoever is at the Mac: the position within the current track, the sound volume, mute, shuffle and its mode, repeat and the equaliser switch. Settings not given are untouched and nothing in the library changes.
-
-            Returns \(playerFields), as it is after the change, and names any setting Music did not keep.
-
-            Refuses a call with no setting.
-            """,
+        description: "Sets Music's player: position, volume, mute, shuffle, repeat and the equaliser switch.",
         inputSchema: object(properties: [
             "player_position": .object([
                 "type": .string("number"),
                 "minimum": .double(positionRange.lowerBound),
                 "maximum": .double(positionRange.upperBound),
-                "description": .string(
-                    "Seconds into the current track to move to."),
+                "description": .string("Seconds into the current track."),
             ]),
             "sound_volume": integer("Output volume.", range: volumeRange),
-            "mute": boolean("true to mute the sound output, false to unmute."),
-            "shuffle_enabled": boolean("true to play songs in random order."),
+            "mute": boolean("true mutes the sound output, false unmutes."),
+            "shuffle_enabled": boolean("true plays songs in random order."),
             "shuffle_mode": choice("What shuffle shuffles.", PropertyTable.shuffleModes),
-            "song_repeat": choice("The repeat mode. Music ignores a new one while nothing is loaded.", PropertyTable.songRepeats),
-            "eq_enabled": boolean("true to switch the equaliser on."),
+            "song_repeat": choice("Repeat mode.", PropertyTable.songRepeats),
+            "eq_enabled": boolean("true switches the equaliser on."),
         ]),
         annotations: settingChange, effect: .update, on: "player")
 
     static let play = Tool(
         name: playName,
         title: "Play",
-        description: """
-            Starts playback at once, audibly to whoever is at the Mac: the current track when no id is given, otherwise the track or the playlist given, from its start. With once=true the track plays once and then stops. Music fetches a cloud or stream track from Apple's servers. Nothing in the library changes.
-
-            Returns \(playerFields), read once Music has settled, or says that it had not.
-
-            Refuses both ids together.
-            """,
+        description: "Starts playback of the current track, a track or a playlist.",
         inputSchema: object(properties: [
-            "track_id": string("Track id returned by music_search or music_list_tracks."),
-            "playlist_id": string("Playlist id returned by music_list_playlists."),
-            "once": boolean(
-                "true to play the track once and then stop; false lets playback go on.",
-                default: false),
+            "track_id": string("Track to play."),
+            "playlist_id": string("Playlist to play."),
+            "once": boolean("true plays the track once and then stops.", default: false),
         ]),
         annotations: playback, effect: .update, on: "player",
         unconfirmedBecause:
@@ -524,17 +423,13 @@ public enum ToolCatalog {
     static let control = Tool(
         name: controlName,
         title: "Control playback",
-        description: """
-            Sends one transport command to Music at once, audibly to whoever is at the Mac. pause, playpause, stop and resume change the state; next_track and previous_track move within the current playlist; back_track goes to the start of the current track, or to the previous one when already at the start; fast_forward and rewind skip within the playing track until resume. Calling it again does not undo it. Nothing in the library changes.
-
-            Returns \(playerFields), read once Music has settled, or says that it had not.
-            """,
+        description: "Sends a transport command (pause, resume, stop, next, previous, rewind, fast forward) to Music.",
         inputSchema: object(
             properties: [
                 "command": .object([
                     "type": .string("string"),
                     "enum": .array(PlaybackCommand.allCases.map { .string($0.rawValue) }),
-                    "description": .string("The transport command to send."),
+                    "description": .string("Transport command to send."),
                 ])
             ],
             required: ["command"]),
@@ -543,16 +438,10 @@ public enum ToolCatalog {
     static let updateTrack = Tool(
         name: updateTrackName,
         title: "Edit a track's properties",
-        description: """
-            Sets the properties given on one library track, in Music's library only: the audio file is not modified. Each value replaces the old one, an empty text clears a text property, and a URL track's address can point it at any URL. Properties not given are untouched. The receipt gives each previous value, which is the way back; an edit whose previous values would exceed \(previousValueWidth) characters each or \(previousValuesTotal) together is refused before anything changes.
-
-            Returns the track's name and record as now stored (in a window of \(defaultMaxCharacters) characters), then each property changed with its previous value, and names any property Music did not keep after reading it back.
-
-            Refuses a call with no property, and an id the library no longer holds.
-            """,
+        description: "Edits the properties of one library track, other than its title.",
         inputSchema: object(
-            properties: properties(of: PropertyTable.track).merging([
-                "id": string("Track id returned by music_search or music_list_tracks.")
+            properties: properties(of: editableTrackProperties).merging([
+                "id": string("Track to edit.")
             ]) { first, _ in first },
             required: ["id"]),
         annotations: replacement, effect: .update, on: "track",
@@ -562,19 +451,12 @@ public enum ToolCatalog {
     static let createPlaylist = Tool(
         name: createPlaylistName,
         title: "Create an empty playlist",
-        description: """
-            Creates one new, empty playlist of tracks, or folder playlist, in Music. A name already in use is not refused: Music then holds two playlists of that name. Deleting the playlist undoes it.
-
-            Returns the new playlist's name and id.
-            """,
+        description: "Creates an empty playlist or folder playlist.",
         inputSchema: object(
             properties: [
-                "name": string(
-                    "Name for the new playlist, at most \(longestPlaylistName) characters.",
-                    longest: longestPlaylistName),
+                "name": string("Name for the new playlist.", longest: longestPlaylistName),
                 "folder": boolean(
-                    "true to create a folder playlist, which holds other playlists; false for "
-                        + "a playlist of tracks.", default: false),
+                    "true creates a folder playlist; false, a playlist of tracks.", default: false),
             ],
             required: ["name"]),
         annotations: write, effect: .create, on: "playlist")
@@ -582,42 +464,55 @@ public enum ToolCatalog {
     static let updatePlaylist = Tool(
         name: updatePlaylistName,
         title: "Edit a playlist's properties",
-        description: """
-            Sets the properties given on one playlist a person made, a smart playlist or a folder playlist included. Each value replaces the old one and the receipt gives each previous value, which is the way back; an edit whose previous values would exceed \(previousValueWidth) characters each or \(previousValuesTotal) together is refused before anything changes.
-
-            Returns the playlist's name and the properties as now stored, then each property changed with its previous value, and names any property Music did not keep after reading it back.
-
-            Refuses the library, Genius and purchased playlists and the other playlists Music maintains itself, and a call with no property.
-            """,
+        description: "Edits the description and flags of one playlist, other than its name.",
         inputSchema: object(
-            properties: properties(of: PropertyTable.playlist).merging([
-                "id": string("Playlist id returned by music_list_playlists."),
-                "name": string(
-                    "New name, at most \(longestPlaylistName) characters.",
-                    longest: longestPlaylistName),
-            ]) { _, override in override },
+            properties: properties(of: editablePlaylistProperties).merging([
+                "id": string("Playlist to edit.")
+            ]) { first, _ in first },
             required: ["id"]),
         annotations: replacement, effect: .update, on: "playlist",
         unconfirmedBecause:
             "An ordinary edit of a playlist's name or description the person asked for in words: the receipt gives each previous value, so it can be undone.")
 
+    static let renameTrack = Tool(
+        name: renameTrackName,
+        title: "Rename a track",
+        description: "Renames one library track by changing its title.",
+        inputSchema: object(
+            properties: [
+                "id": string("Track to rename."),
+                "expected_name": expectedName("track"),
+                "name": string("New title for the track.", longest: longestText),
+            ],
+            required: ["id", "expected_name", "name"]),
+        annotations: renameHints, effect: .update, on: "track",
+        unconfirmedBecause:
+            "A rename the person asked for in words: the receipt gives the previous title, so it can be undone, and the audio file is untouched.")
+
+    static let renamePlaylist = Tool(
+        name: renamePlaylistName,
+        title: "Rename a playlist",
+        description: "Renames one playlist.",
+        inputSchema: object(
+            properties: [
+                "id": string("Playlist to rename."),
+                "expected_name": expectedName("playlist"),
+                "name": string("New name for the playlist.", longest: longestPlaylistName),
+            ],
+            required: ["id", "expected_name", "name"]),
+        annotations: renameHints, effect: .update, on: "playlist",
+        unconfirmedBecause:
+            "A rename the person asked for in words: the receipt gives the previous name, so it can be undone.")
+
     static let movePlaylist = Tool(
         name: movePlaylistName,
         title: "Move a playlist into a folder",
-        description: """
-            Moves one playlist a person made into a folder playlist, out of wherever it was. Moving it back is moving it into another folder.
-
-            Returns the playlist's name and id, the folder's name and id it now sits in, and the folder it was in.
-
-            Refuses a destination that is not a folder playlist, and playlists Music maintains itself.
-            """,
+        description: "Moves one playlist into a folder playlist.",
         inputSchema: object(
             properties: [
-                "id": string("Id of the playlist to move, returned by music_list_playlists."),
-                "folder_id": string(
-                    "Id of the folder playlist to move it into, returned by music_list_playlists."),
-                "expected_name": expectedName(
-                    "playlist to move", example: "Road Trip", tool: "music_list_playlists"),
+                "id": string("Playlist to move."),
+                "folder_id": string("Folder playlist to move it into."),
+                "expected_name": expectedName("playlist"),
             ],
             required: ["id", "folder_id", "expected_name"]),
         annotations: organise, effect: .update, on: "playlist")
@@ -625,19 +520,11 @@ public enum ToolCatalog {
     static let addToPlaylist = Tool(
         name: addToPlaylistName,
         title: "Add tracks to a playlist",
-        description: """
-            Appends up to \(addedTracksRange.upperBound) tracks to one existing playlist. It only adds: nothing in the playlist is removed, replaced or reordered, and a track already there gains a second entry, and an entry added can be removed again one at a time. A call that timed out may still have gone through.
-
-            Returns the playlist's name and id, how many tracks went in with each track's name and id, and every id that did not go in (one the library does not resolve, or one Music did not confirm).
-
-            Refuses, before anything is added, every playlist Music maintains itself (smart, Genius, folder, library and purchased).
-            """,
+        description: "Appends tracks to one playlist.",
         inputSchema: object(
             properties: [
-                "playlist_id": string("Playlist id returned by music_list_playlists."),
-                "track_ids": stringArray(
-                    "Track ids returned by music_search or music_list_tracks, to append in the order given.",
-                    count: addedTracksRange),
+                "playlist_id": string("Playlist to append to."),
+                "track_ids": stringArray("Tracks to append, in order.", count: addedTracksRange),
             ],
             required: ["playlist_id", "track_ids"]),
         annotations: write, effect: .update, on: "playlist")
@@ -645,20 +532,13 @@ public enum ToolCatalog {
     static let addFiles = Tool(
         name: addFilesName,
         title: "Add audio files to the library",
-        description: """
-            Asks Music to import up to \(addedFilesRange.upperBound) audio files, which must lie in ~/Downloads or ~/Music, into the library, and into a playlist when one is given. Music may copy the files into its own folder, depending on its settings. A file already in the library is imported again. Nothing here removes an import.
-
-            Returns how many tracks Music created, each with its name (title — artist) and id, and the playlist's name and id when one was given.
-
-            Refuses a path outside ~/Downloads and ~/Music before sending anything to Music, and a playlist Music maintains itself.
-            """,
+        description: "Imports audio files into the library, and into a playlist when one is given.",
         inputSchema: object(
             properties: [
                 "paths": stringArray(
-                    "Absolute paths of the audio files, or paths starting with ~, such as ~/Downloads/example.m4a.",
+                    "Absolute paths of the audio files, or paths starting with ~.",
                     count: addedFilesRange),
-                "playlist_id": string(
-                    "Playlist to add the new tracks to, by the id music_list_playlists returned."),
+                "playlist_id": string("Playlist to add the new tracks to."),
             ],
             required: ["paths"]),
         annotations: write, effect: .create, on: "track")
@@ -666,15 +546,11 @@ public enum ToolCatalog {
     static let convertTracks = Tool(
         name: convertName,
         title: "Convert tracks",
-        description: """
-            Asks Music to convert up to \(trackIDsRange.upperBound) library tracks with its current encoder. It adds new tracks, and new files on disk, to the library; the originals stay. Nothing here removes the converted copies.
-
-            Returns how many tracks Music created, each with its name (title — artist) and id, and every id the library does not hold.
-            """,
+        description: "Converts library tracks with Music's current encoder into new tracks.",
         inputSchema: object(
             properties: [
                 "ids": stringArray(
-                    "Track ids returned by music_search or music_list_tracks.", count: trackIDsRange)
+                    "Tracks to convert.", count: trackIDsRange)
             ],
             required: ["ids"]),
         annotations: write, effect: .create, on: "track")
@@ -682,16 +558,11 @@ public enum ToolCatalog {
     static let refreshTracks = Tool(
         name: refreshName,
         title: "Refresh tracks from their files",
-        description: """
-            Asks Music to re-read the tags of up to \(trackIDsRange.upperBound) file tracks from their files. The values the library held for them, edits made with music_update_track included, are replaced by what the files hold and are not kept.
-
-            Returns the tracks refreshed, each with its name (title — artist) and id, the ids Music did not confirm and every id the library does not hold.
-            """,
+        description: "Re-reads the tags of file tracks from their files, replacing the library's values.",
         inputSchema: object(
             properties: [
-                "ids": stringArray(
-                    "Track ids returned by music_search or music_list_tracks.", count: trackIDsRange),
-                "confirm": confirmReplacement("replaces the library's tags of these tracks with those of their files"),
+                "ids": stringArray("Tracks to refresh.", count: trackIDsRange),
+                "confirm": confirmReplacement,
             ],
             required: ["ids", "confirm"]),
         annotations: replacementConfirmed(idempotent: true), effect: .update, on: "track")
@@ -699,17 +570,11 @@ public enum ToolCatalog {
     static let updateAirPlay = Tool(
         name: updateAirPlayName,
         title: "Change an AirPlay device",
-        description: """
-            Selects or deselects one AirPlay device for output and sets its own volume, at once and audibly. It sets only the arguments given.
-
-            Returns the device as it is after the change: its name, kind, whether it is selected, active and available, audio and video support, password protection, sound volume and network address, and names any setting Music did not keep.
-
-            Refuses a name that no device or more than one device carries, and a call with nothing to set.
-            """,
+        description: "Selects or deselects an AirPlay device and sets its volume.",
         inputSchema: object(
             properties: [
-                "name": string("Name of the device, as music_list_airplay_devices lists it."),
-                "selected": boolean("true to play to the device, false to stop."),
+                "name": string("Name of the device."),
+                "selected": boolean("true plays to the device, false stops."),
                 "sound_volume": integer("The device's output volume.", range: volumeRange),
             ],
             required: ["name"]),
@@ -718,16 +583,10 @@ public enum ToolCatalog {
     static let updateEQ = Tool(
         name: updateEQName,
         title: "Edit an equaliser preset",
-        description: """
-            Sets the preamp and the band levels given on one modifiable equaliser preset. Levels not given are untouched, and the receipt gives each previous level, which is the way back.
-
-            Returns the preset as it is after the change: its name, preamp and ten band levels in dB, then each level changed with its previous value, and names any level Music did not keep.
-
-            Refuses a built-in preset, a name that no preset or more than one carries, and a call with no level.
-            """,
+        description: "Edits the preamp and band levels of one equaliser preset.",
         inputSchema: object(
             properties: [
-                "name": string("Name of the preset, as music_list_eq_presets lists it."),
+                "name": string("Name of the preset."),
                 "preamp": equalizerLevel("Preamp level in dB."),
                 "band_1": equalizerLevel("32 Hz band level in dB."),
                 "band_2": equalizerLevel("64 Hz band level in dB."),
@@ -757,16 +616,10 @@ public enum ToolCatalog {
     static let download = Tool(
         name: downloadName,
         title: "Download a cloud track or playlist",
-        description: """
-            Asks Music to download a cloud track, or the cloud tracks of a playlist, from Apple's servers to this Mac. It adds files to the library on disk and returns once Music has accepted the request; the download goes on in Music. Nothing here removes a downloaded file.
-
-            Returns the name (title — artist, or the playlist's name) and id of what was asked for, and that Music accepted the request.
-
-            Refuses both ids together, or neither.
-            """,
+        description: "Downloads a cloud track, or the cloud tracks of a playlist, to this Mac.",
         inputSchema: object(properties: [
-            "track_id": string("Track id returned by music_search or music_list_tracks."),
-            "playlist_id": string("Playlist id returned by music_list_playlists."),
+            "track_id": string("Track to download."),
+            "playlist_id": string("Playlist whose cloud tracks to download."),
         ]),
         annotations: downloading, effect: .create, on: "track",
         unconfirmedBecause:
@@ -775,21 +628,14 @@ public enum ToolCatalog {
     static let updateArtwork = Tool(
         name: updateArtworkName,
         title: "Set artwork from an image file",
-        description: """
-            Reads one image file, which must lie in ~/Downloads or ~/Music, and sets it as the artwork of a track or a playlist: it replaces the piece at 'index', or is added as a new piece when no index is given. A replaced image is not kept.
-
-            Returns the name and id of the track or playlist, whether a piece was replaced or added, and how many pieces it holds afterwards, and names the artwork if Music did not keep it.
-
-            Refuses a file outside ~/Downloads and ~/Music before sending anything to Music, a file larger than \(longestImageBytes) bytes, both ids together or neither, and an index the item does not hold.
-            """,
+        description: "Sets an image file as the artwork of a track or playlist, replacing a piece or adding one.",
         inputSchema: object(
             properties: itemArguments.merging([
-                "path": string(
-                    "Absolute path of the image file, or one starting with ~, such as ~/Downloads/cover.png."),
+                "path": string("Absolute path of the image file, or one starting with ~."),
                 "index": integer(
-                    "Index of the artwork to replace, counted from 1 as music_list_artwork shows it. Omit to add a new piece.",
+                    "Artwork piece to replace, counted from 1; omitted, a new piece is added.",
                     range: artworkIndexRange),
-                "confirm": confirmReplacement("replaces an artwork piece, or adds one, with the image file"),
+                "confirm": confirmReplacement,
             ]) { first, _ in first },
             required: ["path", "confirm"]),
         annotations: replacementConfirmed(idempotent: false), effect: .update, on: "artwork")
@@ -797,17 +643,11 @@ public enum ToolCatalog {
     static let saveArtwork = Tool(
         name: saveArtworkName,
         title: "Save artwork to Downloads",
-        description: """
-            Writes one piece of artwork of a track or a playlist as a new file directly in ~/Downloads, named after the item and the index. A name already taken gets a number, and no file is ever overwritten. Nothing in Music changes.
-
-            Returns the name and id of the track or playlist, the path written and its size in bytes.
-
-            Refuses both ids together or neither, and an index the item does not hold.
-            """,
+        description: "Saves one piece of artwork of a track or playlist as a file in Downloads.",
         inputSchema: object(
             properties: itemArguments.merging([
                 "index": integer(
-                    "Index of the artwork, counted from 1 as music_list_artwork shows it.",
+                    "Artwork piece to save, counted from 1.",
                     range: artworkIndexRange, default: 1)
             ]) { first, _ in first }),
         annotations: write, effect: .create, on: "file")
@@ -815,16 +655,12 @@ public enum ToolCatalog {
     static let saveExport = Tool(
         name: saveExportName,
         title: "Save a playlist export to Downloads",
-        description: """
-            Asks Music to export one playlist and writes the text as a new file directly in ~/Downloads, named after the playlist. A name already taken gets a number, and no file is ever overwritten. Nothing in Music changes.
-
-            Returns the playlist's name and id, the path written and the number of characters saved.
-            """,
+        description: "Saves one playlist's export as a text file in Downloads.",
         inputSchema: object(
             properties: [
-                "id": string("Playlist id returned by music_list_playlists."),
+                "id": string("Playlist to export."),
                 "format": choice(
-                    "The export format; Music's own default when omitted.",
+                    "Export format; omitted, the one Music picks.",
                     PropertyTable.exportFormats),
             ],
             required: ["id"]),
@@ -833,52 +669,33 @@ public enum ToolCatalog {
     static let reveal = Tool(
         name: revealName,
         title: "Reveal in Music",
-        description: """
-            Shows a track or a playlist in Music's window, bringing it into view and selecting it, which changes what is on the person's screen. Nothing in the library changes.
-
-            Returns the name and id of what was revealed.
-
-            Refuses both ids together or neither.
-            """,
+        description: "Shows a track or playlist in Music's window.",
         inputSchema: object(properties: itemArguments),
         annotations: onScreen, effect: .update, on: "Music window")
 
     static let select = Tool(
         name: selectName,
         title: "Select in Music",
-        description: """
-            Selects a track or a playlist in Music's front window, which changes what is on the person's screen. Nothing in the library changes.
-
-            Returns the name and id of what was selected.
-
-            Refuses both ids together or neither.
-            """,
+        description: "Selects a track or playlist in Music's front window.",
         inputSchema: object(properties: itemArguments),
         annotations: onScreen, effect: .update, on: "Music window")
 
     static let deleteTrack = Tool(
         name: deleteTrackName,
         title: "Remove a track from a playlist",
-        description: """
-            Removes one entry of a track from one playlist a person made, and nothing else: the track is never removed from the library, and it stays in every other playlist. A track entered twice loses one entry. Nothing here can put the entry back.
-
-            Returns the track's name and id, the playlist's name and id and how many entries of that track remain in it.
-
-            Refuses a name that differs from the present one, without confirm=true, and every playlist Music maintains itself, the library among them.
-            """,
+        description: "Removes one entry of a track from one playlist, leaving the track in the library.",
         inputSchema: object(
             properties: [
-                "id": string("Track id returned by music_get_playlist."),
-                "playlist_id": string("Playlist id returned by music_list_playlists."),
+                "id": string("Track to remove from the playlist."),
+                "playlist_id": string("Playlist to remove the track from."),
                 "expected_names": .object([
                     "type": .string("array"),
                     "items": .object(["type": .string("string"), "minLength": .int(1)]),
                     "minItems": .int(2), "maxItems": .int(2),
                     "description": .string(
-                        "Exactly two names, in this order: the track's name as every result shows it (title, then ' — ' and the artist), then the playlist's name; for example [\"Low Tide — Invented Band\", \"Road Trip\"]. The call reads both present names first and changes nothing when either differs; letter case and surrounding spaces are ignored."
-                    ),
+                        "Present name of the track (title — artist), then of the playlist."),
                 ]),
-                "confirm": confirm("one entry of the track from the playlist"),
+                "confirm": confirm,
             ],
             required: ["id", "playlist_id", "expected_names", "confirm"]),
         annotations: deletion(idempotent: false), effect: .delete, on: "playlist entry")
@@ -886,19 +703,12 @@ public enum ToolCatalog {
     static let deleteLibraryTrack = Tool(
         name: deleteLibraryTrackName,
         title: "Delete a track from the library",
-        description: """
-            Removes one track from Music's library itself, and so from every playlist it is in, which removing one entry from a single playlist never does. What Music does with the audio file depends on its own settings and the kind of track. Nothing here can bring it back.
-
-            Returns the name (title — artist) and id of what was removed.
-
-            Refuses a name that differs from the present one and a call without confirm=true.
-            """,
+        description: "Deletes one track from the library and from every playlist.",
         inputSchema: object(
             properties: [
-                "id": string("Track id returned by music_search or music_list_tracks."),
-                "expected_name": expectedName(
-                    "track to delete", example: "Low Tide — Invented Band", tool: "music_search"),
-                "confirm": confirm("the track from the library"),
+                "id": string("Track to delete."),
+                "expected_name": expectedName("track"),
+                "confirm": confirm,
             ],
             required: ["id", "expected_name", "confirm"]),
         annotations: deletion(idempotent: true), effect: .delete, on: "track")
@@ -906,19 +716,12 @@ public enum ToolCatalog {
     static let deletePlaylist = Tool(
         name: deletePlaylistName,
         title: "Delete a playlist",
-        description: """
-            Deletes one playlist a person made, with its order. The tracks stay in the library. Nothing here can bring it back.
-
-            Returns the name and id of what was deleted and how many tracks it held.
-
-            Refuses a name that differs from the present one, a call without confirm=true, the library, Genius, purchased and the other playlists Music maintains itself, and a folder playlist that holds playlists: only an empty folder is deleted.
-            """,
+        description: "Deletes one playlist, leaving its tracks in the library.",
         inputSchema: object(
             properties: [
-                "id": string("Playlist id returned by music_list_playlists."),
-                "expected_name": expectedName(
-                    "playlist to delete", example: "Road Trip", tool: "music_list_playlists"),
-                "confirm": confirm("the playlist"),
+                "id": string("Playlist to delete."),
+                "expected_name": expectedName("playlist"),
+                "confirm": confirm,
             ],
             required: ["id", "expected_name", "confirm"]),
         annotations: deletion(idempotent: true), effect: .delete, on: "playlist")

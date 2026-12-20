@@ -29,6 +29,7 @@ public enum ToolError: Error, Equatable {
     case noSuchArtwork(index: Int, count: Int)
     case confirmationRequired(tool: String, what: String)
     case nothingToChange(tool: String, arguments: [String])
+    case renameElsewhere(tool: String, use: String)
     case exactlyOne(of: [String])
     case didNotTake(tool: String, fields: [String])
     case previousTooLong(property: String, characters: Int, limit: Int)
@@ -200,6 +201,13 @@ public enum ToolError: Error, Equatable {
                 Pass at least one of: \(arguments.joined(separator: ", ")).
                 """
 
+        case .renameElsewhere(let tool, let use):
+            return """
+                \(tool) does not rename. Nothing was changed.
+
+                Use \(use) with the id, the present name as expected_name and the new name as name.
+                """
+
         case .exactlyOne(let arguments):
             return "Pass exactly one of: \(arguments.joined(separator: ", "))."
 
@@ -291,12 +299,12 @@ public enum ToolError: Error, Equatable {
                 The command may have reached Music all the same. Call music_get_player to see \
                 what it is doing before sending it again.
                 """
-        case ToolCatalog.updateTrackName:
+        case ToolCatalog.updateTrackName, ToolCatalog.renameTrackName:
             return """
                 The change may still have been made. Read the track with music_get_track \
                 before changing it again.
                 """
-        case ToolCatalog.updatePlaylistName, ToolCatalog.deletePlaylistName:
+        case ToolCatalog.updatePlaylistName, ToolCatalog.renamePlaylistName, ToolCatalog.deletePlaylistName:
             return """
                 The change may still have been made. Call music_list_playlists to see the \
                 playlist before trying again.

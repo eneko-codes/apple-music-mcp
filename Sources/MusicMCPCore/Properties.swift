@@ -42,17 +42,12 @@ public struct WritableProperty: Sendable, Equatable {
     public let key: String
     public let kind: PropertyKind
     public let summary: String
-    public let examples: [String]
 
-    public init(
-        _ argument: String, _ key: String, _ kind: PropertyKind, _ summary: String,
-        examples: [String] = []
-    ) {
+    public init(_ argument: String, _ key: String, _ kind: PropertyKind, _ summary: String) {
         self.argument = argument
         self.key = key
         self.kind = kind
         self.summary = summary
-        self.examples = examples
     }
 }
 
@@ -80,7 +75,7 @@ public enum PropertyTable {
         .init("show", "show", .text, "Show name."),
         .init("work", "work", .text, "Work name."),
         .init("movement", "movement", .text, "Movement name."),
-        .init("episode_id", "episodeID", .text, "Episode ID.", examples: ["S02E05"]),
+        .init("episode_id", "episodeID", .text, "Episode ID."),
         .init("eq", "EQ", .text, "Name of the equaliser preset used for the track."),
         .init("address", "address", .text, "URL of a URL track."),
         .init("sort_name", "sortName", .text, "Name used when sorting by name."),
@@ -123,7 +118,7 @@ public enum PropertyTable {
     ]
 
     public static let playlist: [WritableProperty] = [
-        .init("name", "name", .text, "Name, at most 255 characters."),
+        .init("name", "name", .text, "Name."),
         .init("description", "description", .text, "Description."),
         .init("favorited", "favorited", .boolean, "Whether the playlist is a favourite."),
         .init("disliked", "disliked", .boolean, "Whether the playlist is disliked."),
