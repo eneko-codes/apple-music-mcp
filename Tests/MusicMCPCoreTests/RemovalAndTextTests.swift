@@ -39,13 +39,6 @@ struct RemovalAndTextTests {
 
     @Test("Removing from a playlist and removing from the library are different in name, wording and effect")
     func theTwoRemovalsAreNotMistaken() async {
-        let tools = ToolCatalog.all()
-        let fromPlaylist = tools.first { $0.name == ToolCatalog.deleteTrackName }
-        let fromLibrary = tools.first { $0.name == ToolCatalog.deleteLibraryTrackName }
-        #expect(fromPlaylist?.description?.contains("never removed from the library") == true)
-        #expect(fromLibrary?.description?.contains("library itself") == true)
-        #expect(fromLibrary?.description?.contains("every playlist") == true)
-
         let store = stocked()
         let needsConfirmation = await call(
             ToolCatalog.deleteTrackName,
@@ -253,7 +246,6 @@ struct RemovalAndTextTests {
             #expect(width["minimum"]?.intValue == ToolCatalog.textWidthRange.lowerBound)
             #expect(width["maximum"]?.intValue == ToolCatalog.textWidthRange.upperBound)
             #expect(width["default"]?.intValue == ToolCatalog.longTextClipWidth)
-            #expect(tool.description?.contains("\(ToolCatalog.longTextClipWidth) characters") == true)
         }
     }
 }

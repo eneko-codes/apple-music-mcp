@@ -50,6 +50,11 @@ public struct MusicTools: ToolHandler {
             "replaces an artwork piece, or adds one, and a replaced image is not kept",
     ]
 
+    static let renamers: [String: String] = [
+        ToolCatalog.updateTrackName: ToolCatalog.renameTrackName,
+        ToolCatalog.updatePlaylistName: ToolCatalog.renamePlaylistName,
+    ]
+
     public init(
         store: any MusicStore, calendar: Calendar = .current,
         timeout: Duration = MusicTools.defaultTimeout,
@@ -165,6 +170,9 @@ public struct MusicTools: ToolHandler {
             throw ToolError.unknownTool(parameters.name)
         }
         let arguments = Arguments(parameters.arguments, calendar: calendar)
+        if let renamer = Self.renamers[tool.name], arguments.has("name") {
+            throw ToolError.renameElsewhere(tool: tool.name, use: renamer)
+        }
         try arguments.check(against: ToolCatalog.argumentNames(of: tool), tool: tool.name)
         if let what = Self.confirmations[tool.name] {
             try arguments.requireConfirmation(tool: tool.name, what: what)
@@ -210,6 +218,8 @@ public struct MusicTools: ToolHandler {
         case ToolCatalog.updateTrackName: return try await updateTrack(arguments)
         case ToolCatalog.createPlaylistName: return try await createPlaylist(arguments)
         case ToolCatalog.updatePlaylistName: return try await updatePlaylist(arguments)
+        case ToolCatalog.renameTrackName: return try await renameTrack(arguments)
+        case ToolCatalog.renamePlaylistName: return try await renamePlaylist(arguments)
         case ToolCatalog.addToPlaylistName: return try await addToPlaylist(arguments)
         case ToolCatalog.updateAirPlayName: return try await updateAirPlay(arguments)
         case ToolCatalog.updateEQName: return try await updateEQ(arguments)
@@ -539,9 +549,31 @@ public struct MusicTools: ToolHandler {
         guard !asked.isEmpty else {
             throw ToolError.nothingToChange(
                 tool: ToolCatalog.updateTrackName,
-                arguments: PropertyTable.track.map(\.argument))
+                arguments: PropertyTable.track.map(\.argument).filter { $0 != "name" })
         }
         concerning([try await trackName(of: id)])
+        return try await applyTrackChanges(id: id, asked: asked, arguments: arguments, tool: ToolCatalog.updateTrackName)
+    }
+
+    private func renameTrack(_ arguments: Arguments) async throws -> ToolReply {
+        let id = try arguments.requiredString("id")
+        let expected = try arguments.requiredString("expected_name")
+        let title = try arguments.requiredString("name")
+        guard title.count <= ToolCatalog.longestText else {
+            throw ToolError.badArgument(
+                name: "name",
+                reason: "at most \(ToolCatalog.longestText) characters were expected, and it has \(title.count)")
+        }
+        let track = try await trackName(of: id)
+        concerning([track])
+        try requireName(expected, is: track.name, kind: "track")
+        return try await applyTrackChanges(
+            id: id, asked: ["name": .text(title)], arguments: arguments, tool: ToolCatalog.renameTrackName)
+    }
+
+    private func applyTrackChanges(
+        id: String, asked: [String: PropertyValue], arguments: Arguments, tool: String
+    ) async throws -> ToolReply {
         let update = try await store.updateTrack(persistentID: id, changes: asked)
         let unkept = PropertyTable.unkept(
             asked: asked, found: update.readBack, table: PropertyTable.track)
@@ -553,7 +585,7 @@ public struct MusicTools: ToolHandler {
             let rest = part.notice == nil ? [] : [Format.restNotice(of: record, shown: part.text.count, id: id)]
             return ToolStandard.withNotices(
                 arguments.notices + rest + changed.notices
-                    + Format.unkeptNotice(unkept, tool: ToolCatalog.updateTrackName),
+                    + Format.unkeptNotice(unkept, tool: tool),
                 part.text + "\n\n" + changed.text)
         }
         return ToolReply(text, objects: [object(update.detail.row)])
@@ -579,17 +611,33 @@ public struct MusicTools: ToolHandler {
         guard !asked.isEmpty else {
             throw ToolError.nothingToChange(
                 tool: ToolCatalog.updatePlaylistName,
-                arguments: PropertyTable.playlist.map(\.argument))
-        }
-        if case .text(let name)? = asked["name"] {
-            guard !name.isEmpty, name.count <= ToolCatalog.longestPlaylistName else {
-                throw ToolError.badArgument(
-                    name: "name",
-                    reason: "between 1 and \(ToolCatalog.longestPlaylistName) characters were "
-                        + "expected, and it has \(name.count)")
-            }
+                arguments: PropertyTable.playlist.map(\.argument).filter { $0 != "name" })
         }
         concerning([object(try await requirePlaylist(id))])
+        return try await applyPlaylistChanges(
+            id: id, asked: asked, arguments: arguments, tool: ToolCatalog.updatePlaylistName)
+    }
+
+    private func renamePlaylist(_ arguments: Arguments) async throws -> ToolReply {
+        let id = try arguments.requiredString("id")
+        let expected = try arguments.requiredString("expected_name")
+        let name = try arguments.requiredString("name")
+        guard name.count <= ToolCatalog.longestPlaylistName else {
+            throw ToolError.badArgument(
+                name: "name",
+                reason: "between 1 and \(ToolCatalog.longestPlaylistName) characters were "
+                    + "expected, and it has \(name.count)")
+        }
+        let playlist = try await requirePlaylist(id)
+        concerning([object(playlist)])
+        try requireName(expected, is: playlist.name, kind: "playlist")
+        return try await applyPlaylistChanges(
+            id: id, asked: ["name": .text(name)], arguments: arguments, tool: ToolCatalog.renamePlaylistName)
+    }
+
+    private func applyPlaylistChanges(
+        id: String, asked: [String: PropertyValue], arguments: Arguments, tool: String
+    ) async throws -> ToolReply {
         let update = try await store.updatePlaylist(persistentID: id, changes: asked)
         let unkept = PropertyTable.unkept(
             asked: asked, found: update.readBack, table: PropertyTable.playlist)
@@ -598,7 +646,7 @@ public struct MusicTools: ToolHandler {
         let text = format.updatedPlaylist(
             update.playlist, readBack: update.readBack,
             notices: arguments.notices + changed.notices
-                + Format.unkeptNotice(unkept, tool: ToolCatalog.updatePlaylistName))
+                + Format.unkeptNotice(unkept, tool: tool))
         return ToolReply(text + "\n\n" + changed.text, objects: [object(update.playlist)])
     }
 

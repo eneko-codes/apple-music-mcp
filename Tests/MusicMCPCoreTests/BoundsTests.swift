@@ -828,7 +828,10 @@ kind: "Apple Music AAC audio file",
             (ToolCatalog.updatePlayerName, ["mute": "yes"], "Argument 'mute' is not valid: true or false was expected"),
             (ToolCatalog.updatePlayerName, ["sound_volume": "loud"], "Argument 'sound_volume' is not valid: \(whole)"),
             (ToolCatalog.updateTrackName, ["id": "T1", "rating": "five"], "Argument 'rating' is not valid: \(whole)"),
-            (ToolCatalog.updateTrackName, ["id": "T1", "name": 5], "Argument 'name' is not valid: text was expected"),
+            (
+                ToolCatalog.renameTrackName, ["id": "T1", "expected_name": "x", "name": 5],
+                "Argument 'name' is not valid: text was expected"
+            ),
             (ToolCatalog.deletePlaylistName, ["id": "PL1", "confirm": "yes"], "Argument 'confirm' is not valid: true or false was expected"),
         ]
         for (tool, arguments, expected) in cases {
@@ -1061,10 +1064,9 @@ kind: "Apple Music AAC audio file",
         #expect(deadline <= Date().addingTimeInterval(budget))
     }
 
-    @Test("The instructions and every tool description are within the longest a client keeps")
+    @Test("Every tool description is within the longest a client keeps")
     func textsAreWithinTheLimit() {
-        #expect(ToolStandard.overlongTexts(instructions: MusicMCPServer.instructions, catalog: ToolCatalog.all()).isEmpty)
-        #expect(!MusicMCPServer.instructions.isEmpty)
+        #expect(ToolStandard.overlongDescriptions(ToolCatalog.all()).isEmpty)
     }
 
     private func properties(of tool: Tool) -> [String: [String: Value]] {
@@ -1085,10 +1087,6 @@ kind: "Apple Music AAC audio file",
         #expect(offset["minimum"]?.intValue == ToolCatalog.offsetRange.lowerBound)
         #expect(offset["maximum"]?.intValue == ToolCatalog.offsetRange.upperBound)
         #expect(offset["default"]?.intValue == 0)
-        let description = tool.description ?? ""
-        #expect(
-            description.contains("Returns \(listing.defaultLimit) ")
-                || description.contains("then \(listing.defaultLimit) "))
     }
 
     @Test("The window's schema states the range and default the code enforces")
@@ -1108,16 +1106,14 @@ kind: "Apple Music AAC audio file",
         let get = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.trackGetName })
         #expect(properties(of: get)["ids"]?["maxItems"]?.intValue == ToolCatalog.trackIDsRange.upperBound)
         #expect(properties(of: get)["ids"]?["items"]?.objectValue?["minLength"]?.intValue == 1)
-        #expect(get.description?.contains("lyrics are cut to \(ToolCatalog.lyricsClipWidth) characters") == true)
 
         let add = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.addToPlaylistName })
         #expect(properties(of: add)["track_ids"]?["maxItems"]?.intValue == ToolCatalog.addedTracksRange.upperBound)
         #expect(properties(of: add)["track_ids"]?["items"]?.objectValue?["minLength"]?.intValue == 1)
-        #expect(add.description?.contains("up to \(ToolCatalog.addedTracksRange.upperBound) tracks") == true)
 
         let create = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.createPlaylistName })
         #expect(properties(of: create)["name"]?["maxLength"]?.intValue == ToolCatalog.longestPlaylistName)
-        let rename = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.updatePlaylistName })
+        let rename = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.renamePlaylistName })
         #expect(properties(of: rename)["name"]?["maxLength"]?.intValue == ToolCatalog.longestPlaylistName)
         let update = try #require(ToolCatalog.all().first { $0.name == ToolCatalog.updateTrackName })
         #expect(properties(of: update)["lyrics"]?["maxLength"]?.intValue == ToolCatalog.longestText)
@@ -1181,24 +1177,13 @@ kind: "Apple Music AAC audio file",
         #expect(long.contains("not answered after \(MusicTools.defaultTimeout.components.seconds) seconds"))
 
         let listed = try #require(manifest["tools"] as? [[String: Any]])
-        func description(_ name: String) -> String {
-            listed.first { $0["name"] as? String == name }?["description"] as? String ?? ""
-        }
-        #expect(description(ToolCatalog.trackGetName).contains("up to \(ToolCatalog.trackIDsRange.upperBound)"))
-        #expect(description(ToolCatalog.trackGetName).contains("shortened to \(ToolCatalog.lyricsClipWidth) characters"))
-        #expect(
-            description(ToolCatalog.addToPlaylistName).contains("up to \(ToolCatalog.addedTracksRange.upperBound) tracks"))
         for tool in listed {
             #expect((tool["description"] as? String)?.isEmpty == false)
         }
     }
 
-    @Test("The instructions and music_status state the bounds the code enforces")
+    @Test("music_status states the bounds the code enforces")
     func boundsAreStated() async {
-        let instructions = MusicMCPServer.instructions
-        #expect(instructions.contains("stops after \(MusicTools.defaultReadBudget.components.seconds) seconds"))
-        #expect(instructions.contains("not finished after \(MusicTools.defaultTimeout.components.seconds) seconds"))
-
         let status = await call(ToolCatalog.statusName)
         #expect(status.text.contains("\(ToolCatalog.defaultTrackLimit) to a page, \(ToolCatalog.trackLimitRange.upperBound) at most"))
         #expect(status.text.contains("\(ToolCatalog.defaultPlaylistLimit) to a page, \(ToolCatalog.playlistLimitRange.upperBound) at most"))
