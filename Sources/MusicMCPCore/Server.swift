@@ -3,7 +3,7 @@ import Foundation
 public enum MusicMCPServer {
 
     public static let name = "apple-music-mcp"
-    public static let version = "1.0.0"
+    public static let version = "2.0.0"
 
     public static func run(store: any MusicStore = EventMusicStore()) async {
         Diagnostics.started(version: version)
