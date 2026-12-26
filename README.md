@@ -60,7 +60,7 @@ Names follow Music's own scripting dictionary. Each tool is one switch in Claude
 
 No other folder is open to the server: the entitlements name these, and a path outside them is refused before any event is sent. The sandbox has no network access. `music_status` asks macOS for the Automation state without sending an event, and nothing is opened or asked for when the server starts.
 
-Music opens a file with the access of this server, which is why the server holds Downloads read-write and the Music folder read-only although Music, not the server, reads the content of an imported file.
+Music opens a file with the access of this server, which is why the server holds Downloads read-write and the Music folder read-only although Music, not the server, reads the content of an imported file. A Finder alias given as a file is followed to its original, which has to lie in `~/Downloads` or `~/Music` too, and the result says so.
 
 ## Log
 
