@@ -1,29 +1,21 @@
 import Foundation
 
 public protocol FileAccess: Sendable {
-    var readableFolders: [String] { get }
+    var folders: ChosenFolders { get }
     func readableFile(_ raw: String, argument: String) throws -> String
     func contents(ofReadable path: String, atMost limit: Int) throws -> Data
-    func saveToDownloads(_ data: Data, name: String) throws -> String
+    func saveToChosenFolder(_ data: Data, name: String) throws -> String
 }
 
 public struct SystemFileAccess: FileAccess {
-    public static let standardFolders = ["~/Downloads", "~/Music"]
+    public let folders: ChosenFolders
 
-    public let readableFolders: [String]
-    private let downloads: URL
-
-    public init(
-        readableFolders: [String] = SystemFileAccess.standardFolders,
-        downloads: URL = URL(fileURLWithPath: UserHome.path, isDirectory: true)
-            .appendingPathComponent("Downloads", isDirectory: true)
-    ) {
-        self.readableFolders = readableFolders
-        self.downloads = downloads
+    public init(folders: ChosenFolders = .shared) {
+        self.folders = folders
     }
 
-    private func canonicalFolders() -> [String] {
-        readableFolders.map { Self.canonical($0) }
+    private func refusal(_ path: String) -> String {
+        folders.refusal(path: URL(fileURLWithPath: path).resolvingSymlinksInPath().path, prefix: "music")
     }
 
     static func canonical(_ path: String) -> String {
@@ -45,8 +37,8 @@ public struct SystemFileAccess: FileAccess {
         path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
     }
 
-    func folder(holding path: String) -> String? {
-        zip(readableFolders, canonicalFolders()).first { Self.contains(folder: $0.1, path: path) }?.0
+    func isInChosenFolder(_ path: String) -> Bool {
+        folders.contains(path) || folders.paths.contains { Self.contains(folder: Self.canonical($0), path: path) }
     }
 
     public func readableFile(_ raw: String, argument: String) throws -> String {
@@ -61,12 +53,10 @@ public struct SystemFileAccess: FileAccess {
                 reason: "'\(ToolStandard.echo(trimmed))' is not absolute. Give a full path, or one starting with ~")
         }
         let path = Self.canonical(expanded)
-        guard let folder = folder(holding: path) else {
-            throw ToolError.outsideFolders(path: trimmed, folders: readableFolders)
-        }
+        guard isInChosenFolder(path) else { throw ToolError.outsideFolders(reason: refusal(path)) }
         var information = stat()
         guard stat(path, &information) == 0 else {
-            if errno == EPERM || errno == EACCES { throw ToolError.accessRefused(folder: folder) }
+            if errno == EPERM || errno == EACCES { throw ToolError.accessRefused(reason: refusal(path)) }
             throw ToolError.notAFile(path: trimmed)
         }
         guard information.st_mode & S_IFMT == S_IFREG else { throw ToolError.notAFile(path: trimmed) }
@@ -76,9 +66,7 @@ public struct SystemFileAccess: FileAccess {
     public func contents(ofReadable path: String, atMost limit: Int) throws -> Data {
         let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
         guard descriptor >= 0 else {
-            if errno == EPERM || errno == EACCES, let folder = folder(holding: path) {
-                throw ToolError.accessRefused(folder: folder)
-            }
+            if errno == EPERM || errno == EACCES { throw ToolError.accessRefused(reason: refusal(path)) }
             throw ToolError.fileFailure(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -86,7 +74,7 @@ public struct SystemFileAccess: FileAccess {
         var information = stat()
         guard fcntl(descriptor, F_GETPATH, &buffer) != -1, fstat(descriptor, &information) == 0,
             information.st_mode & S_IFMT == S_IFREG,
-            folder(holding: Self.path(in: buffer)) != nil
+            isInChosenFolder(Self.path(in: buffer))
         else { throw ToolError.notAFile(path: path) }
         guard information.st_size <= limit else {
             throw ToolError.badArgument(
@@ -96,21 +84,22 @@ public struct SystemFileAccess: FileAccess {
         do {
             return try handle.read(upToCount: limit + 1) ?? Data()
         } catch {
-            throw Self.failure(error, folder: folder(holding: path))
+            throw failure(error, path: path)
         }
     }
 
-    public func saveToDownloads(_ data: Data, name: String) throws -> String {
+    public func saveToChosenFolder(_ data: Data, name: String) throws -> String {
+        guard let folder = folders.destination else { throw ToolError.noFolderChosen }
         let clean = Self.fileName(name)
         let base = (clean as NSString).deletingPathExtension
         let ext = (clean as NSString).pathExtension
-        let staging = downloads.appendingPathComponent(
+        let staging = folder.appendingPathComponent(
             ".apple-music-mcp-\(UUID().uuidString)", isDirectory: false)
         do {
             try data.write(to: staging, options: .withoutOverwriting)
         } catch {
             try? FileManager.default.removeItem(at: staging)
-            throw Self.failure(error, folder: "~/Downloads")
+            throw failure(error, path: folder.path)
         }
         defer { try? FileManager.default.removeItem(at: staging) }
         let written = try? FileManager.default.attributesOfItem(atPath: staging.path)[.size] as? Int
@@ -121,27 +110,27 @@ public struct SystemFileAccess: FileAccess {
         for attempt in 1...10_000 {
             let candidate =
                 attempt == 1 ? clean : (ext.isEmpty ? "\(base) \(attempt)" : "\(base) \(attempt).\(ext)")
-            let target = downloads.appendingPathComponent(candidate)
+            let target = folder.appendingPathComponent(candidate)
             do {
                 try FileManager.default.moveItem(at: staging, to: target)
                 return target.path
             } catch let error as CocoaError where error.code == .fileWriteFileExists {
                 continue
             } catch {
-                throw Self.failure(error, folder: "~/Downloads")
+                throw failure(error, path: folder.path)
             }
         }
         throw ToolError.fileFailure(domain: NSCocoaErrorDomain, code: NSFileWriteFileExistsError)
     }
 
-    private static func failure(_ error: any Error, folder: String?) -> ToolError {
+    private func failure(_ error: any Error, path: String) -> ToolError {
         let nsError = error as NSError
         let refused =
             (nsError.domain == NSCocoaErrorDomain
                 && [CocoaError.fileReadNoPermission.rawValue, CocoaError.fileWriteNoPermission.rawValue]
                     .contains(nsError.code))
             || (nsError.domain == NSPOSIXErrorDomain && [Int(EPERM), Int(EACCES)].contains(nsError.code))
-        if refused, let folder { return .accessRefused(folder: folder) }
+        if refused { return .accessRefused(reason: refusal(path)) }
         return .fileFailure(domain: nsError.domain, code: nsError.code)
     }
 

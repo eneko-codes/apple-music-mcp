@@ -183,7 +183,7 @@ public struct MusicTools: ToolHandler {
             return ToolReply(
                 format.status(
                     store.availability(), binaryPath: Self.binaryPath, timeout: timeout,
-                    readableFolders: files.readableFolders),
+                    folders: files.folders),
                 objects: [])
         }
 
@@ -845,7 +845,7 @@ public struct MusicTools: ToolHandler {
         concerning([object(playlist)])
         let text = try await store.exportPlaylist(persistentID: id, format: kind)
         let name = "\(playlist.name) export.\(Self.exportExtension(kind))"
-        let path = try files.saveToDownloads(Data(text.utf8), name: name)
+        let path = try files.saveToChosenFolder(Data(text.utf8), name: name)
         return ToolReply(
             "Saved the export of \(nameLine(object(playlist))) (\(text.count) characters) to \(path).",
             objects: [object(playlist), TouchedObject(name: path)])
@@ -885,7 +885,7 @@ public struct MusicTools: ToolHandler {
         guard !data.isEmpty else {
             throw ToolError.storeFailure("Music returned no image data for that artwork.")
         }
-        let path = try files.saveToDownloads(
+        let path = try files.saveToChosenFolder(
             data, name: "\(target.name) artwork \(index).\(Self.imageExtension(data))")
         return ToolReply(
             "Saved artwork \(index) of \(nameLine(target)) (\(data.count) bytes) to \(path).",

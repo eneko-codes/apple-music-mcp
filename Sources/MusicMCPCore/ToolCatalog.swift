@@ -41,6 +41,7 @@ public enum ToolCatalog {
 
     public static func all() -> [Tool] {
         [
+            ChosenFolders.tool(prefix: "music"),
             status, playerGet, search, tracks, playlists, playlistGet, trackGet, sources, airPlayList,
             eqList, artworkList, exportPlaylist, updatePlayer, play, control, updateTrack,
             createPlaylist, updatePlaylist, renameTrack, renamePlaylist, movePlaylist, addToPlaylist, addFiles, convertTracks,
@@ -536,7 +537,7 @@ public enum ToolCatalog {
         inputSchema: object(
             properties: [
                 "paths": stringArray(
-                    "Absolute paths of the audio files, or paths starting with ~.",
+                    "Absolute paths of the audio files, in a chosen folder, or paths starting with ~.",
                     count: addedFilesRange),
                 "playlist_id": string("Playlist to add the new tracks to."),
             ],
@@ -631,7 +632,7 @@ public enum ToolCatalog {
         description: "Sets an image file as the artwork of a track or playlist, replacing a piece or adding one.",
         inputSchema: object(
             properties: itemArguments.merging([
-                "path": string("Absolute path of the image file, or one starting with ~."),
+                "path": string("Absolute path of the image file, in a chosen folder, or one starting with ~."),
                 "index": integer(
                     "Artwork piece to replace, counted from 1; omitted, a new piece is added.",
                     range: artworkIndexRange),
@@ -642,8 +643,8 @@ public enum ToolCatalog {
 
     static let saveArtwork = Tool(
         name: saveArtworkName,
-        title: "Save artwork to Downloads",
-        description: "Saves one piece of artwork of a track or playlist as a file in Downloads.",
+        title: "Save artwork to a file",
+        description: "Saves one piece of artwork of a track or playlist as a file in the folder the person chose last.",
         inputSchema: object(
             properties: itemArguments.merging([
                 "index": integer(
@@ -654,8 +655,8 @@ public enum ToolCatalog {
 
     static let saveExport = Tool(
         name: saveExportName,
-        title: "Save a playlist export to Downloads",
-        description: "Saves one playlist's export as a text file in Downloads.",
+        title: "Save a playlist export to a file",
+        description: "Saves one playlist's export as a text file in the folder the person chose last.",
         inputSchema: object(
             properties: [
                 "id": string("Playlist to export."),

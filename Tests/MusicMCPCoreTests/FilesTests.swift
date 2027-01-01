@@ -28,7 +28,7 @@ struct FilesTests {
         try FileManager.default.createSymbolicLink(
             at: allowed.appendingPathComponent("link.txt"), withDestinationURL: secret)
 
-        let access = SystemFileAccess(readableFolders: [allowed.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [allowed.path], canWrite: true))
         #expect(try access.readableFile(inside.path, argument: "path").hasSuffix("allowed/a.txt"))
         #expect(throws: ToolError.self) { try access.readableFile(secret.path, argument: "path") }
         #expect(throws: ToolError.self) {
@@ -40,7 +40,7 @@ struct FilesTests {
         #expect(throws: ToolError.self) { try access.readableFile(allowed.path, argument: "path") }
         #expect(throws: ToolError.self) { try access.readableFile("relative.txt", argument: "path") }
         #expect(throws: ToolError.self) {
-            try SystemFileAccess(readableFolders: []).readableFile(inside.path, argument: "path")
+            try SystemFileAccess(folders: ChosenFolders(paths: [], canWrite: true)).readableFile(inside.path, argument: "path")
         }
     }
 
@@ -80,14 +80,14 @@ struct FilesTests {
         let root = try scratch()
         defer { try? FileManager.default.removeItem(at: root) }
         let tree = try folderTree(root)
-        let access = SystemFileAccess(readableFolders: [tree.allowed.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [tree.allowed.path], canWrite: true))
         #expect(throws: ToolError.self) {
             try access.readableFile(tree.lookalike.appendingPathComponent("b.txt").path, argument: "path")
         }
         #expect(throws: ToolError.self) {
             try access.readableFile(tree.allowed.path + "2/b.txt", argument: "path")
         }
-        let withSlash = SystemFileAccess(readableFolders: [tree.allowed.path + "/"])
+        let withSlash = SystemFileAccess(folders: ChosenFolders(paths: [tree.allowed.path + "/"], canWrite: true))
         #expect(throws: ToolError.self) {
             try withSlash.readableFile(tree.lookalike.appendingPathComponent("b.txt").path, argument: "path")
         }
@@ -103,7 +103,7 @@ struct FilesTests {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: tree.outside)
         let chained = tree.allowed.appendingPathComponent("hop", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: chained, withDestinationURL: link)
-        let access = SystemFileAccess(readableFolders: [tree.allowed.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [tree.allowed.path], canWrite: true))
         let attempts = [
             link.path + "/c.txt",
             chained.path + "/c.txt",
@@ -132,7 +132,7 @@ struct FilesTests {
         let tree = try folderTree(root)
         let alias = root.appendingPathComponent("alias", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: tree.allowed)
-        let access = SystemFileAccess(readableFolders: [alias.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [alias.path], canWrite: true))
         #expect(try access.readableFile(alias.appendingPathComponent("a.txt").path, argument: "path").hasSuffix("Allowed/a.txt"))
         #expect(try access.readableFile(tree.allowed.appendingPathComponent("a.txt").path, argument: "path").hasSuffix("Allowed/a.txt"))
         #expect(throws: ToolError.self) {
@@ -153,10 +153,10 @@ struct FilesTests {
         let tree = try folderTree(root)
         let shouting = root.appendingPathComponent("ALLOWED/a.txt").path
         let caseInsensitive = FileManager.default.fileExists(atPath: shouting)
-        let access = SystemFileAccess(readableFolders: [tree.allowed.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [tree.allowed.path], canWrite: true))
         if caseInsensitive {
             #expect(try access.readableFile(shouting, argument: "path").hasSuffix("Allowed/a.txt"))
-            let lowered = SystemFileAccess(readableFolders: [root.appendingPathComponent("allowed").path])
+            let lowered = SystemFileAccess(folders: ChosenFolders(paths: [root.appendingPathComponent("allowed").path], canWrite: true))
             #expect(try lowered.readableFile(tree.allowed.appendingPathComponent("a.txt").path, argument: "path").hasSuffix("Allowed/a.txt"))
             #expect(throws: ToolError.self) {
                 try access.readableFile(root.appendingPathComponent("ALLOWED2/b.txt").path, argument: "path")
@@ -169,16 +169,16 @@ struct FilesTests {
         }
     }
 
-    private func downloads() throws -> (root: URL, access: SystemFileAccess) {
+    private func chosen() throws -> (root: URL, access: SystemFileAccess) {
         let root = try scratch()
-        return (root, SystemFileAccess(readableFolders: [], downloads: root))
+        return (root, SystemFileAccess(folders: ChosenFolders(paths: [root.path], canWrite: true)))
     }
 
     @Test("A saved file is made under a hidden name and moved to its final name, and nothing visible is left over")
     func savedFile() throws {
-        let (root, access) = try downloads()
+        let (root, access) = try chosen()
         defer { try? FileManager.default.removeItem(at: root) }
-        let first = try access.saveToDownloads(Data("one".utf8), name: "Mix export.txt")
+        let first = try access.saveToChosenFolder(Data("one".utf8), name: "Mix export.txt")
         #expect(first == root.appendingPathComponent("Mix export.txt").path)
         #expect(try Data(contentsOf: URL(fileURLWithPath: first)) == Data("one".utf8))
         let contents = try FileManager.default.contentsOfDirectory(atPath: root.path)
@@ -187,11 +187,11 @@ struct FilesTests {
 
     @Test("A file that exists is never overwritten, moved or removed: the new one takes the next number")
     func existingFilesSurvive() throws {
-        let (root, access) = try downloads()
+        let (root, access) = try chosen()
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("mine".utf8).write(to: root.appendingPathComponent("cover.png"))
         try Data("also mine".utf8).write(to: root.appendingPathComponent("cover 2.png"))
-        let saved = try access.saveToDownloads(Data("new".utf8), name: "cover.png")
+        let saved = try access.saveToChosenFolder(Data("new".utf8), name: "cover.png")
         #expect(saved == root.appendingPathComponent("cover 3.png").path)
         #expect(try Data(contentsOf: root.appendingPathComponent("cover.png")) == Data("mine".utf8))
         #expect(try Data(contentsOf: root.appendingPathComponent("cover 2.png")) == Data("also mine".utf8))
@@ -201,26 +201,26 @@ struct FilesTests {
 
     @Test("A name that looks like the hidden working name is still an ordinary visible file")
     func hiddenNamesAreNotFinalNames() throws {
-        let (root, access) = try downloads()
+        let (root, access) = try chosen()
         defer { try? FileManager.default.removeItem(at: root) }
-        let saved = try access.saveToDownloads(Data([1]), name: ".apple-music-mcp-ABC.txt")
+        let saved = try access.saveToChosenFolder(Data([1]), name: ".apple-music-mcp-ABC.txt")
         #expect(URL(fileURLWithPath: saved).lastPathComponent == "apple-music-mcp-ABC.txt")
     }
 
     @Test("A write that fails leaves nothing behind under any name")
     func failedWrite() throws {
-        let (root, access) = try downloads()
+        let (root, access) = try chosen()
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
             try? FileManager.default.removeItem(at: root)
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        #expect(throws: ToolError.self) { try access.saveToDownloads(Data([1, 2, 3]), name: "a.txt") }
+        #expect(throws: ToolError.self) { try access.saveToChosenFolder(Data([1, 2, 3]), name: "a.txt") }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
 
-        let missing = SystemFileAccess(readableFolders: [], downloads: root.appendingPathComponent("nowhere"))
-        #expect(throws: ToolError.self) { try missing.saveToDownloads(Data([1]), name: "a.txt") }
+        let missing = SystemFileAccess(folders: ChosenFolders(paths: [root.appendingPathComponent("nowhere").path], canWrite: true))
+        #expect(throws: ToolError.self) { try missing.saveToChosenFolder(Data([1]), name: "a.txt") }
     }
 
     @Test("A file is read through the descriptor it was checked on, only up to the limit, and only when regular")
@@ -228,7 +228,7 @@ struct FilesTests {
         let root = try scratch()
         defer { try? FileManager.default.removeItem(at: root) }
         let tree = try folderTree(root)
-        let access = SystemFileAccess(readableFolders: [tree.allowed.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [tree.allowed.path], canWrite: true))
         let big = tree.allowed.appendingPathComponent("big.bin")
         try Data(repeating: 7, count: 100).write(to: big)
         let path = try access.readableFile(big.path, argument: "path")
@@ -248,6 +248,18 @@ struct FilesTests {
         try FileManager.default.createSymbolicLink(
             at: swapped, withDestinationURL: tree.outside.appendingPathComponent("c.txt"))
         #expect(throws: ToolError.self) { try access.contents(ofReadable: checked, atMost: 100) }
+    }
+
+    @Test("Files are saved in the folder chosen last, and with none chosen nothing is saved and the error names the tool")
+    func destination() throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tree = try folderTree(root)
+        let two = SystemFileAccess(folders: ChosenFolders(paths: [tree.outside.path, tree.allowed.path], canWrite: true))
+        #expect(try two.saveToChosenFolder(Data([1]), name: "new.txt") == tree.allowed.path + "/new.txt")
+        let none = SystemFileAccess(folders: ChosenFolders(paths: [], canWrite: true))
+        #expect(throws: ToolError.noFolderChosen) { try none.saveToChosenFolder(Data([1]), name: "new.txt") }
+        #expect(ToolError.noFolderChosen.message.contains("music_choose_folder"))
     }
 
     @Test("A long name in a script that takes several bytes a character stays within a file name")

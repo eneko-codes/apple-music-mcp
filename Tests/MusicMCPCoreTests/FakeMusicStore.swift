@@ -497,13 +497,13 @@ final class FakeMusicStore: MusicStore, @unchecked Sendable {
 }
 
 final class FakeFileAccess: FileAccess, @unchecked Sendable {
-    var readableFolders: [String] = ["/Users/user/Downloads", "/Users/user/Music"]
+    var folders = ChosenFolders(paths: ["/Users/user/Songs", "/Users/user/Work"], canWrite: true)
     var files: [String: Data] = [:]
     private(set) var saved: [(name: String, data: Data)] = []
 
     func readableFile(_ raw: String, argument: String) throws -> String {
-        guard readableFolders.contains(where: { raw == $0 || raw.hasPrefix($0 + "/") }) else {
-            throw ToolError.outsideFolders(path: raw, folders: readableFolders)
+        guard folders.contains(raw) else {
+            throw ToolError.outsideFolders(reason: folders.refusal(path: raw, prefix: "music"))
         }
         guard files[raw] != nil else { throw ToolError.notAFile(path: raw) }
         return raw
@@ -517,9 +517,9 @@ final class FakeFileAccess: FileAccess, @unchecked Sendable {
         return data
     }
 
-    func saveToDownloads(_ data: Data, name: String) throws -> String {
+    func saveToChosenFolder(_ data: Data, name: String) throws -> String {
         saved.append((name, data))
-        return "/Users/user/Downloads/\(name)"
+        return "/Users/user/Work/\(name)"
     }
 }
 
