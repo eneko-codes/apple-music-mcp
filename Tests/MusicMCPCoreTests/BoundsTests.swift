@@ -1235,14 +1235,14 @@ kind: "Apple Music AAC audio file",
         let store = FakeMusicStore()
         store.artworksValue = [ArtworkInfo(index: 1, bytes: 3)]
         let files = FakeFileAccess()
-        files.files["/Users/user/Downloads/c.png"] = Data([1])
+        files.files["/Users/user/Work/c.png"] = Data([1])
         let range = ToolCatalog.artworkIndexRange
         for index in [range.lowerBound - 1, range.upperBound + 1] {
             for (tool, arguments): (String, [String: Value]) in [
                 (ToolCatalog.saveArtworkName, ["track_id": "T1", "index": .int(index)]),
                 (
                     ToolCatalog.updateArtworkName,
-                    ["track_id": "T1", "index": .int(index), "path": "/Users/user/Downloads/c.png", "confirm": true]
+                    ["track_id": "T1", "index": .int(index), "path": "/Users/user/Work/c.png", "confirm": true]
                 ),
             ] {
                 let result = await MusicMCPCoreTests.call(tool, arguments, store: store, files: files)
@@ -1258,16 +1258,16 @@ kind: "Apple Music AAC audio file",
         let store = FakeMusicStore()
         store.tracksValue = [.fixture()]
         let files = FakeFileAccess()
-        files.files["/Users/user/Downloads/big.png"] = Data(count: ToolCatalog.longestImageBytes + 1)
-        files.files["/Users/user/Downloads/ok.png"] = Data(count: ToolCatalog.longestImageBytes)
+        files.files["/Users/user/Work/big.png"] = Data(count: ToolCatalog.longestImageBytes + 1)
+        files.files["/Users/user/Work/ok.png"] = Data(count: ToolCatalog.longestImageBytes)
         let over = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
-            ["track_id": "T1", "path": "/Users/user/Downloads/big.png", "confirm": true], store: store, files: files)
+            ["track_id": "T1", "path": "/Users/user/Work/big.png", "confirm": true], store: store, files: files)
         #expect(over.isError && over.text.contains("at most \(ToolCatalog.longestImageBytes) bytes"))
         #expect(store.artworkSets.isEmpty)
         let ok = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
-            ["track_id": "T1", "path": "/Users/user/Downloads/ok.png", "confirm": true], store: store, files: files)
+            ["track_id": "T1", "path": "/Users/user/Work/ok.png", "confirm": true], store: store, files: files)
         #expect(!ok.isError && store.artworkSets.count == 1)
     }
 

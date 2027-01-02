@@ -22,7 +22,7 @@ struct AliasPathTests {
     }
 
     private func adding(_ name: String, to store: FakeMusicStore) async -> ToolOutput {
-        let files = SystemFileAccess(readableFolders: [home.appendingPathComponent("Music").path])
+        let files = SystemFileAccess(folders: ChosenFolders(paths: [SystemFileAccess.canonical(home.appendingPathComponent("Music").path)], canWrite: true))
         let tools = MusicTools(store: store, files: files)
         return await tools.handle(
             ToolCall(name: "music_add_files", arguments: ["paths": [.string(home.appendingPathComponent(name).path)]]))

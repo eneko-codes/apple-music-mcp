@@ -146,9 +146,9 @@ struct NamingTests {
         #expect(added.text.contains("Night Song — Another Band · id=T3"))
 
         let files = FakeFileAccess()
-        files.files["/Users/user/Downloads/harbour.m4a"] = Data([1])
+        files.files["/Users/user/Work/harbour.m4a"] = Data([1])
         let imported = await call(
-            ToolCatalog.addFilesName, ["paths": ["/Users/user/Downloads/harbour.m4a"]], store: store, files: files)
+            ToolCatalog.addFilesName, ["paths": ["/Users/user/Work/harbour.m4a"]], store: store, files: files)
         #expect(imported.objects == [TouchedObject(name: "harbour — Invented Band", identifier: "NEW-1")])
 
         let converted = await call(ToolCatalog.convertName, ["ids": ["T1"]], store: store)
@@ -170,33 +170,44 @@ struct NamingTests {
         #expect(Format.plural(2, "track") == "2 tracks")
     }
 
-    @Test("Files are read from Downloads and Music alone, found when asked and never at launch")
+    @Test("Files are read from the chosen folders alone, found when asked and never at launch")
     func foldersAreResolvedWhenAsked() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("music-mcp-lazy-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let access = SystemFileAccess(readableFolders: [root.path])
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [root.path], canWrite: true))
         #expect(!FileManager.default.fileExists(atPath: root.path))
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let file = root.appendingPathComponent("a.m4a")
         try Data([1]).write(to: file)
         #expect(try access.readableFile(file.path, argument: "paths").hasSuffix("/a.m4a"))
-        #expect(SystemFileAccess.standardFolders == ["~/Downloads", "~/Music"])
+        let none = SystemFileAccess(folders: ChosenFolders(paths: [], canWrite: true))
+        #expect(throws: ToolError.self) { try none.readableFile(file.path, argument: "paths") }
     }
 
-    @Test("A refusal by macOS names the folder and the place in System Settings")
-    func accessRefusedMessage() {
-        let message = ToolError.accessRefused(folder: "~/Downloads").message
+    @Test("A refusal by macOS inside a chosen folder names its path and the place in System Settings")
+    func accessRefusedMessage() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("music-mcp-refused-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("closed.png")
+        try Data([1]).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let access = SystemFileAccess(folders: ChosenFolders(paths: [root.resolvingSymlinksInPath().path], canWrite: true))
+        let path = try access.readableFile(file.path, argument: "path")
+        let error = #expect(throws: ToolError.self) { try access.contents(ofReadable: path, atMost: 10) }
+        let message = try #require(error?.message)
         #expect(message.contains("System Settings → Privacy & Security → Files & Folders"))
-        #expect(message.contains("apple-music-mcp") && message.contains("~/Downloads"))
+        #expect(message.contains("music-mcp-refused") && message.contains("although the person chose its folder"))
     }
 
-    @Test("The entitlements name the folders the tools use and nothing wider")
+    @Test("The entitlements open the folders the person chooses and nothing wider")
     func entitlements() throws {
         let data = try Data(contentsOf: Self.root("Resources/entitlements.plist"))
         let granted = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(granted["com.apple.security.files.downloads.read-write"] as? Bool == true)
-        #expect(granted["com.apple.security.assets.music.read-only"] as? Bool == true)
+        #expect(granted["com.apple.security.files.user-selected.read-write"] as? Bool == true)
+        #expect(granted["com.apple.security.files.bookmarks.app-scope"] as? Bool == true)
         #expect(granted["com.apple.security.temporary-exception.apple-events"] as? [String] == ["com.apple.Music"])
         #expect(granted.keys.filter { $0.contains("absolute-path") }.isEmpty)
         #expect(granted["com.apple.security.files.user-selected.read-only"] == nil)
