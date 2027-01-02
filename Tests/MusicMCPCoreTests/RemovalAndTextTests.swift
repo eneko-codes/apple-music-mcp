@@ -119,9 +119,9 @@ struct RemovalAndTextTests {
             Data(
                 base64Encoded:
                     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="))
-        files.files["/Users/user/Downloads/c.png"] = png
+        files.files["/Users/user/Work/c.png"] = png
         let arguments: [String: Value] = [
-            "track_id": "T1", "path": "/Users/user/Downloads/c.png", "index": 1, "confirm": true,
+            "track_id": "T1", "path": "/Users/user/Work/c.png", "index": 1, "confirm": true,
         ]
 
         store.keptPixels = (wide: 2, high: 1)

@@ -28,11 +28,11 @@ Access groups of the dictionary do not cover AirPlay devices and equaliser prese
 
 ## Files
 
-`FileAccess` is the only code that touches the file system. It reads inside `~/Downloads` and `~/Music` (the entitlements `files.downloads.read-write` and `assets.music.read-only`), resolved when a call asks and never at launch, with `..`, links and letter case resolved, and refuses any other path before an Apple event is sent, because Music opens the file with this process's access.
+`FileAccess` is the only code that touches the file system. It reads inside the folders the person chose: `ChosenFolders` opens the panel, keeps the bookmarks and reopens them, and no code or entitlement names one. It resolves them when a call asks and never at launch, with `..`, links and letter case resolved, and refuses any other path before an Apple event is sent, because Music opens the file with this process's access.
 
-It writes only straight into `~/Downloads`, under a hidden `.apple-music-mcp-<UUID>` name first, checks the size, and moves it to its name or the next number, which `moveItem` refuses to overwrite. A file is read through one descriptor opened with `O_NOFOLLOW` whose `F_GETPATH` is checked again, and must be a regular file no larger than the limit.
+It writes only straight into the folder chosen last, under a hidden `.apple-music-mcp-<UUID>` name first, checks the size, and moves it to its name or the next number, which `moveItem` refuses to overwrite. A file is read through one descriptor opened with `O_NOFOLLOW` whose `F_GETPATH` is checked again, and must be a regular file no larger than the limit.
 
-A refusal by macOS (`EPERM`, `EACCES`) becomes `ToolError.accessRefused`, which names the Files & Folders pane and the folder.
+A refusal by macOS (`EPERM`, `EACCES`) becomes `ToolError.accessRefused` and a path outside the chosen folders `ToolError.outsideFolders`; `ChosenFolders.refusal` words both.
 
 ## Names and confirmation
 

@@ -12,6 +12,7 @@ Names follow Music's own scripting dictionary. Each tool is one switch in Claude
 
 | Tool | What it does |
 |---|---|
+| `music_choose_folder` | Opens the macOS folder panel, where you choose the folders the server may use. |
 | `music_status` | Reports whether Music is running and whether this server may drive it, says exactly what to enable and where if it may not, and shows the page sizes, the time limit and the folders files are read from. |
 | `music_get_player` | Reads the player: state, position, volume, mute, shuffle and its mode, repeat, equaliser and AirPlay switches, the current track, its playlist and any stream title and URL, cut to 300 characters unless text_width asks for more. |
 | `music_search` | Searches the library, or one playlist, with Music's own search, optionally in one text area, one page of tracks at a time; limit and offset reach the rest. |
@@ -34,15 +35,15 @@ Names follow Music's own scripting dictionary. Each tool is one switch in Claude
 | `music_rename_playlist` | Changes the name of a playlist a person made. Needs the playlist's expected name; the receipt gives the previous name. |
 | `music_move_playlist` | Moves a playlist a person made into a folder playlist, and says which folder. Needs the playlist's expected name. |
 | `music_add_to_playlist` | Appends up to 100 tracks to an existing playlist and names each. It only ever adds: nothing already in the playlist is removed, replaced or reordered, and a track already there gains a second entry. |
-| `music_add_files` | Asks Music to import up to 100 audio files, which must lie in ~/Downloads or ~/Music, into the library and optionally a playlist, and names each new track. |
+| `music_add_files` | Asks Music to import up to 100 audio files, which must lie in a chosen folder, into the library and optionally a playlist, and names each new track. |
 | `music_convert_tracks` | Asks Music to convert up to 20 library tracks with its current encoder, adding new tracks and files, and names each new track. |
 | `music_refresh_tracks` | Asks Music to re-read the tags of up to 20 file tracks from their files, replacing what the library held. Needs confirm=true. |
 | `music_update_airplay_device` | Selects or deselects one AirPlay device for output and sets its own volume, audibly. |
 | `music_update_eq_preset` | Changes the preamp and band levels of one modifiable equaliser preset. The receipt gives each previous level. |
 | `music_download` | Asks Music to download a cloud track, or the cloud tracks of a playlist, to this Mac. |
-| `music_update_artwork` | Sets an image file from ~/Downloads or ~/Music as the artwork of a track or playlist, replacing a piece or adding one, and reads the piece back to check Music kept it. Needs confirm=true. |
-| `music_save_artwork` | Writes one piece of artwork as a new file directly in ~/Downloads, never overwriting. |
-| `music_save_playlist_export` | Writes the export of a playlist as a new file directly in ~/Downloads, never overwriting. |
+| `music_update_artwork` | Sets an image file from a chosen folder as the artwork of a track or playlist, replacing a piece or adding one, and reads the piece back to check Music kept it. Needs confirm=true. |
+| `music_save_artwork` | Writes one piece of artwork as a new file in the folder chosen last, never overwriting. |
+| `music_save_playlist_export` | Writes the export of a playlist as a new file in the folder chosen last, never overwriting. |
 | `music_reveal` | Shows a track or a playlist in Music's window, which changes what is on screen. |
 | `music_select` | Selects a track or a playlist in Music's front window, which changes what is on screen. |
 | `music_delete_playlist_track` | Removes one entry of a track from one playlist a person made, and nothing else: the track is never removed from the library. Permanent; needs the expected names of the track and the playlist, and confirm=true. |
@@ -54,13 +55,15 @@ Names follow Music's own scripting dictionary. Each tool is one switch in Claude
 | What | Why | Where macOS asks |
 |---|---|---|
 | Music, by Apple events | every tool but `music_status` | System Settings → Privacy & Security → Automation → apple-music-mcp → Music, asked on the first call that sends an event |
-| `~/Downloads`, read and write | files read by `music_add_files` and `music_update_artwork`, files written by `music_save_artwork` and `music_save_playlist_export` | asked by macOS on first use; Privacy & Security → Files & Folders if it was refused |
-| `~/Music`, read only | audio files and images `music_add_files` and `music_update_artwork` take from there | Privacy & Security → Files & Folders if it was refused |
+| The folders you choose, read and write | files read by `music_add_files` and `music_update_artwork`, files written by `music_save_artwork` and `music_save_playlist_export` into the one chosen last | the macOS folder panel that `music_choose_folder` opens |
 | `~/Library/Logs/codes.eneko.mcp/` | the call log | none |
 
-No other folder is open to the server: the entitlements name these, and a path outside them is refused before any event is sent. The sandbox has no network access. `music_status` asks macOS for the Automation state without sending an event, and nothing is opened or asked for when the server starts.
+No folder of yours is written into the code or the entitlements. A path outside the chosen folders is refused before any event is sent, and the error says to call `music_choose_folder`, which opens the panel at that file's folder. Your Music folder is no exception: to import from it, choose it or the folder inside it that holds the files. The sandbox has no network access. `music_status` asks macOS for the Automation state without sending an event, and nothing is opened or asked for when the server starts.
 
-Music opens a file with the access of this server, which is why the server holds Downloads read-write and the Music folder read-only although Music, not the server, reads the content of an imported file.
+- A chosen folder is open to the server with everything inside it, for reading and for new files. Choose the narrowest folder that holds what you need.
+- The choice is kept in the server's own sandbox container as a security-scoped bookmark and holds after a restart. To withdraw every choice, delete `chosen-folders.plist` from `~/Library/Containers/codes.eneko.apple-music-mcp/Data/Library/Application Support` and restart Claude.
+
+Music opens a file with the access of this server, which is why the folder of an imported file must be chosen although Music, not the server, reads its content.
 
 ## Log
 

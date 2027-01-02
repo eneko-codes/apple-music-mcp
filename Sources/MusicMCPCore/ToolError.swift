@@ -21,8 +21,9 @@ public enum ToolError: Error, Equatable {
     case notAFolder(name: String)
     case folderNotEmpty(name: String, playlists: Int)
     case trackNotInPlaylist(id: String, playlist: String)
-    case outsideFolders(path: String, folders: [String])
-    case accessRefused(folder: String)
+    case outsideFolders(reason: String)
+    case accessRefused(reason: String)
+    case noFolderChosen
     case nameMismatch(kind: String, expected: String, present: String)
     case notAFile(path: String)
     case fileFailure(domain: String, code: Int)
@@ -150,21 +151,14 @@ public enum ToolError: Error, Equatable {
                 Read the playlist with music_get_playlist for the tracks it holds.
                 """
 
-        case .outsideFolders(let path, let folders):
-            return """
-                '\(ToolStandard.echo(path))' is outside the folders this server may read: \
-                \(folders.joined(separator: " and ")).
+        case .outsideFolders(let reason):
+            return "\(reason) Nothing was read or sent to Music."
 
-                Nothing was read or sent to Music. Put the file in one of them first.
-                """
+        case .accessRefused(let reason):
+            return "\(reason) Nothing was read or changed."
 
-        case .accessRefused(let folder):
-            return """
-                macOS refused access to \(folder), and it does not ask. Nothing was read or changed.
-
-                Open System Settings → Privacy & Security → Files & Folders, find apple-music-mcp, \
-                and switch on \(folder). It works at once, without a restart; then repeat the call.
-                """
+        case .noFolderChosen:
+            return ChosenFolders.noneChosen(prefix: "music")
 
         case .nameMismatch(let kind, let expected, let present):
             return """
@@ -338,7 +332,7 @@ public enum ToolError: Error, Equatable {
                 """
         case ToolCatalog.saveExportName, ToolCatalog.saveArtworkName:
             return """
-                The file may have been written. Look in Downloads before saving again: a \
+                The file may have been written. Look in the folder chosen last before saving again: a \
                 second save makes a second file with a number.
                 """
         case ToolCatalog.updateArtworkName:

@@ -133,7 +133,7 @@ struct MusicToolsTests {
             "id": "T1", "expected_name": "Low Tide — Invented Band", "confirm": true,
         ],
         ToolCatalog.refreshName: ["ids": ["T1"], "confirm": true],
-        ToolCatalog.updateArtworkName: ["track_id": "T1", "path": "/Users/user/Downloads/a.png", "confirm": true],
+        ToolCatalog.updateArtworkName: ["track_id": "T1", "path": "/Users/user/Work/a.png", "confirm": true],
         ToolCatalog.movePlaylistName: ["id": "PL1", "folder_id": "PL2", "expected_name": "Driving"],
         ToolCatalog.renameTrackName: [
             "id": "T1", "expected_name": "Low Tide — Invented Band", "name": "Other",
@@ -1081,12 +1081,12 @@ struct MusicToolsTests {
         #expect(text.contains("Disc · audio CD · capacity=700.0 MB"))
     }
 
-    @Test("Artwork is listed, saved straight to Downloads with its real type, and set from the chosen folders")
+    @Test("Artwork is listed, saved in the folder chosen last with its real type, and set from the chosen folders")
     func artwork() async {
         let store = stocked()
         store.artworksValue = [ArtworkInfo(index: 1, description: "Front", kind: 1, bytes: 3)]
         let files = FakeFileAccess()
-        files.files["/Users/user/Downloads/cover.png"] = Data([0x89, 0x50, 0x4E, 0x47, 1])
+        files.files["/Users/user/Work/cover.png"] = Data([0x89, 0x50, 0x4E, 0x47, 1])
 
         let listed = await MusicMCPCoreTests.call(
             ToolCatalog.artworkListName, ["track_id": "T1"], store: store, files: files)
@@ -1100,7 +1100,7 @@ struct MusicToolsTests {
         #expect(files.saved.first?.name == "Low Tide — Invented Band artwork 1.jpg")
         #expect(
             saved.text
-                == "Saved artwork 1 of \"Low Tide — Invented Band\" (id=T1) (3 bytes) to /Users/user/Downloads/Low Tide — Invented Band artwork 1.jpg."
+                == "Saved artwork 1 of \"Low Tide — Invented Band\" (id=T1) (3 bytes) to /Users/user/Work/Low Tide — Invented Band artwork 1.jpg."
         )
 
         let beyond = await MusicMCPCoreTests.call(
@@ -1109,7 +1109,7 @@ struct MusicToolsTests {
 
         let set = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
-            ["track_id": "T1", "path": "/Users/user/Downloads/cover.png", "confirm": true], store: store,
+            ["track_id": "T1", "path": "/Users/user/Work/cover.png", "confirm": true], store: store,
             files: files)
         #expect(
             !set.isError
@@ -1119,19 +1119,19 @@ struct MusicToolsTests {
 
         let replace = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
-            ["playlist_id": "PL1", "path": "/Users/user/Downloads/cover.png", "index": 1, "confirm": true],
+            ["playlist_id": "PL1", "path": "/Users/user/Work/cover.png", "index": 1, "confirm": true],
             store: store, files: files)
         #expect(replace.text.hasPrefix("Replaced artwork 1 of \"Driving\" (id=PL1)."))
 
         let outside = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
             ["track_id": "T1", "path": "/etc/hosts", "confirm": true], store: store, files: files)
-        #expect(outside.isError && outside.text.contains("is outside the folders this server may read"))
-        #expect(outside.text.contains("/Users/user/Downloads and /Users/user/Music"))
+        #expect(outside.isError && outside.text.contains("is outside the folders the person chose"))
+        #expect(outside.text.contains("/Users/user/Songs, /Users/user/Work") && outside.text.contains("music_choose_folder"))
 
         let unconfirmed = await MusicMCPCoreTests.call(
             ToolCatalog.updateArtworkName,
-            ["track_id": "T1", "path": "/Users/user/Downloads/cover.png"], store: store, files: files)
+            ["track_id": "T1", "path": "/Users/user/Work/cover.png"], store: store, files: files)
         #expect(unconfirmed.isError && unconfirmed.text.hasPrefix("music_update_artwork replaces an artwork piece"))
         #expect(store.artworkSets.count == 2)
 
@@ -1139,7 +1139,7 @@ struct MusicToolsTests {
         #expect(neither.isError && neither.text == "Pass exactly one of: track_id, playlist_id.")
     }
 
-    @Test("A playlist export is returned as text in a window, or saved as a new file in Downloads")
+    @Test("A playlist export is returned as text in a window, or saved as a new file in the folder chosen last")
     func exports() async {
         let store = stocked()
         store.exportText = String(repeating: "#EXTINF ", count: 2_000)
@@ -1155,7 +1155,7 @@ struct MusicToolsTests {
         #expect(!saved.isError)
         #expect(files.saved.first?.name == "Driving export.xml")
         #expect(files.saved.first?.data.count == 16_000)
-        #expect(saved.text.contains("/Users/user/Downloads/Driving export.xml"))
+        #expect(saved.text.contains("/Users/user/Work/Driving export.xml"))
 
         let unknown = await MusicMCPCoreTests.call(
             ToolCatalog.saveExportName, ["id": "PL9"], store: store, files: files)
@@ -1166,12 +1166,12 @@ struct MusicToolsTests {
     func addFiles() async {
         let store = stocked()
         let files = FakeFileAccess()
-        files.files["/Users/user/Downloads/a.m4a"] = Data([1])
-        files.files["/Users/user/Downloads/b.m4a"] = Data([2])
+        files.files["/Users/user/Work/a.m4a"] = Data([1])
+        files.files["/Users/user/Work/b.m4a"] = Data([2])
         let (text, isError) = await {
             let result = await MusicMCPCoreTests.call(
                 ToolCatalog.addFilesName,
-                ["paths": ["/Users/user/Downloads/a.m4a", "/Users/user/Downloads/b.m4a"], "playlist_id": "PL1"],
+                ["paths": ["/Users/user/Work/a.m4a", "/Users/user/Work/b.m4a"], "playlist_id": "PL1"],
                 store: store, files: files)
             return (result.text, result.isError)
         }()
@@ -1184,11 +1184,11 @@ struct MusicToolsTests {
             ToolCatalog.addFilesName, ["paths": ["/Users/user/Other/a.m4a"]], store: store, files: files)
         #expect(outside.isError)
         let missing = await MusicMCPCoreTests.call(
-            ToolCatalog.addFilesName, ["paths": ["/Users/user/Downloads/none.m4a"]], store: store, files: files)
+            ToolCatalog.addFilesName, ["paths": ["/Users/user/Work/none.m4a"]], store: store, files: files)
         #expect(missing.isError && missing.text.contains("is not a file that exists"))
         let many = await MusicMCPCoreTests.call(
             ToolCatalog.addFilesName,
-            ["paths": .array((0...ToolCatalog.addedFilesRange.upperBound).map { .string("/Users/user/Downloads/\($0)") })],
+            ["paths": .array((0...ToolCatalog.addedFilesRange.upperBound).map { .string("/Users/user/Work/\($0)") })],
             store: store, files: files)
         #expect(many.isError && many.text.contains("one call takes at most 100"))
         #expect(store.addedFiles.count == 1)
@@ -1279,7 +1279,7 @@ struct MusicToolsTests {
             (ToolCatalog.searchName, "playlist_id", ["query": "x", "playlist_id": ""]),
             (ToolCatalog.searchName, "only", ["query": "x", "only": ""]),
             (ToolCatalog.updateArtworkName, "path", ["track_id": "T1", "path": "", "confirm": true]),
-            (ToolCatalog.addFilesName, "playlist_id", ["paths": ["/Users/user/Downloads/a"], "playlist_id": ""]),
+            (ToolCatalog.addFilesName, "playlist_id", ["paths": ["/Users/user/Work/a"], "playlist_id": ""]),
             (ToolCatalog.downloadName, "track_id", ["track_id": ""]),
             (ToolCatalog.updateTrackName, "played_date", ["id": "T1", "played_date": ""]),
             (ToolCatalog.updateTrackName, "media_kind", ["id": "T1", "media_kind": ""]),

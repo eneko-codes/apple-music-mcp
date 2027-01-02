@@ -168,7 +168,7 @@ public struct Format: Sendable {
     }
 
     public func status(
-        _ state: MusicAvailability, binaryPath: String, timeout: Duration, readableFolders: [String]
+        _ state: MusicAvailability, binaryPath: String, timeout: Duration, folders: ChosenFolders
     ) -> String {
         let headline: String
         switch state {
@@ -193,13 +193,10 @@ public struct Format: Sendable {
                 "\(ToolCatalog.defaultPlaylistLimit) to a page, \(ToolCatalog.playlistLimitRange.upperBound) at most"
             ),
             ("time limit", "\(timeout.components.seconds) seconds per call"),
-            (
-                "files read from",
-                readableFolders.map(Self.oneLine).joined(separator: " and ")
-                    + ", by music_add_files and music_update_artwork"
-            ),
-            ("saved files", "directly in ~/Downloads, never overwriting"),
+            ("files read from", "the chosen folders, by music_add_files and music_update_artwork"),
+            ("saved files", "in the folder chosen last, never overwriting"),
         ])
+        text += "\n\n" + folders.summary + " music_choose_folder lets the person choose one."
         if state != .ready {
             text += "\n\n" + ToolError.availabilityMessage(state)
         }
