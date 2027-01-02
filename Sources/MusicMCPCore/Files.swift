@@ -41,6 +41,16 @@ public struct SystemFileAccess: FileAccess {
         folders.contains(path) || folders.paths.contains { Self.contains(folder: Self.canonical($0), path: path) }
     }
 
+    private func followed(_ path: String) throws -> String {
+        do {
+            return try FinderAlias.following(path) {
+                FinderAlias.processCanRead($0) && isInChosenFolder(Self.canonical($0))
+            }
+        } catch let problem as FinderAlias.Problem {
+            throw ToolError.aliasNotFollowed(problem)
+        }
+    }
+
     public func readableFile(_ raw: String, argument: String) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -52,7 +62,7 @@ public struct SystemFileAccess: FileAccess {
                 name: argument,
                 reason: "'\(ToolStandard.echo(trimmed))' is not absolute. Give a full path, or one starting with ~")
         }
-        let path = Self.canonical(expanded)
+        let path = Self.canonical(try followed(expanded))
         guard isInChosenFolder(path) else { throw ToolError.outsideFolders(reason: refusal(path)) }
         var information = stat()
         guard stat(path, &information) == 0 else {

@@ -63,7 +63,7 @@ No folder of yours is written into the code or the entitlements. A path outside 
 - A chosen folder is open to the server with everything inside it, for reading and for new files. Choose the narrowest folder that holds what you need.
 - The choice is kept in the server's own sandbox container as a security-scoped bookmark and holds after a restart. To withdraw every choice, delete `chosen-folders.plist` from `~/Library/Containers/codes.eneko.apple-music-mcp/Data/Library/Application Support` and restart Claude.
 
-Music opens a file with the access of this server, which is why the folder of an imported file must be chosen although Music, not the server, reads its content.
+Music opens a file with the access of this server, which is why the folder of an imported file must be chosen although Music, not the server, reads its content. A Finder alias given as a file is followed to its original, which has to be in a chosen folder too, and the result says so.
 
 ## Log
 

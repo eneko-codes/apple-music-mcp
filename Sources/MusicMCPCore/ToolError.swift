@@ -39,6 +39,7 @@ public enum ToolError: Error, Equatable {
     case noTracksGiven
     case unknownCommand(String)
     case storeFailure(String)
+    case aliasNotFollowed(FinderAlias.Problem)
     case readFailed(property: String, number: Int, detail: String?)
     case eventTimedOut(seconds: Int)
     case timedOut(seconds: Int, tool: String)
@@ -247,6 +248,9 @@ public enum ToolError: Error, Equatable {
 
                 Use one of: \(PlaybackCommand.allCases.map(\.rawValue).joined(separator: ", ")).
                 """
+
+        case .aliasNotFollowed(let problem):
+            return FinderAlias.explanation(of: problem, chooser: "music" + ChosenFolders.toolSuffix)
 
         case .storeFailure(let detail):
             return "Music returned an error: \(String(detail.prefix(Self.storeDetailWidth)))"
